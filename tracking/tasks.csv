@@ -3,12 +3,12 @@ T-001,M0,"Confirm focus, working name and licence",todo,D-019 D-020 D-037,Owner 
 T-002,M0,Create GitHub repository and push this project,done,D-038 D-039,github.com/prerakl123/Vynx
 T-003,M0,"Check domains, GitHub names and trademark registers",todo,D-037,Not reachable from the cloud session
 T-004,M0,"Pin Rust toolchain and set up builds for Linux, Windows and macOS",todo,D-001,
-T-005,M0,Create T0 imitation: memory and CPU limited container,todo,D-018,
-T-006,M0,"Slint experiment: open, scroll and edit 100 MB file on CPU",doing,D-004 D-005,First run done on feature/m0-ui-toolkit; repeat with T0 limits
-T-007,M0,Own-layer experiment with the same test,doing,D-004 D-005,First run done on feature/m0-ui-toolkit; repeat with T0 limits
-T-008,M0,"Test input methods, screen reader, mixed scripts and scaling in both",todo,D-005,
+T-005,M0,Create T0 imitation: memory and CPU limited container,done,D-018,Resource-limited runs work; does not reproduce an old processor
+T-006,M0,"Slint experiment: open, scroll and edit 100 MB file on CPU",done,D-004 D-005,feature/m0-ui-toolkit at 60318c0ace
+T-007,M0,Own-layer experiment with the same test,done,D-004 D-005,feature/m0-ui-toolkit at 60318c0ace
+T-008,M0,"Test input methods, screen reader, mixed scripts and scaling in both",done,D-005,Linux X11 only; scaling and a real screen reader still to test (T-034)
 T-009,M0,Protocol experiment: numbered edits over SSH at 200 ms delay,todo,D-002 D-003 D-007,
-T-010,M0,Write comparison and decide toolkit,todo,D-005,Ends M0
+T-010,M0,Write comparison and decide toolkit,done,D-040,Written in the plan; owner to accept D-040
 T-011,M1,"Text buffer, undo and crash-safe recovery",todo,D-003,
 T-012,M1,Editor view with multiple cursors and splits,todo,D-005,
 T-013,M1,"Settings schema, layers, cache and settings screen",todo,D-014 D-015,L-01 to L-03 and L-14
@@ -22,7 +22,7 @@ T-020,M3,"Remote agent: upload, version match, reconnect and port forwarding",to
 T-021,M4,"Debugging, tests, environments, Git and refactoring",todo,D-020,
 T-022,M4,Validate T0 on a real low-end machine,todo,D-017 D-018,Needs hardware
 T-023,M5,"Accessibility review, stable interfaces, signed updates and docs",todo,,
-T-024,M0,Test Slint panels around our own text surface in one window,todo,D-005,Slint alone drew the cursor out of line with text
+T-024,M0,Test Slint panels around our own text surface in one window,done,D-040,feature/m0-ui-toolkit at 60318c0ace
 T-025,M0,Measure PyCharm and Zed with the same project,doing,D-034,PyCharm sizes done; memory with a project needs the owner to accept its licence. Zed needs a GPU driver
 T-026,M1,"Cursor motion, soft blink, scrolling and motion settings",todo,D-025 D-026,A-01 to A-04
 T-027,M1,Engine command line with JSON output for scripts and agents,todo,D-028,
@@ -32,3 +32,7 @@ T-030,M3,"Agent panel (ACP) with review, checkpoints and permissions",todo,D-028
 T-031,M3,MCP server exposing IDE features,todo,D-028,
 T-032,M4,Inline completion and local model setup,todo,D-030,
 T-033,M4,"Remaining importers: Vim, Sublime Text, Zed, Visual Studio, Eclipse",todo,D-031,
+T-034,M1,"Test combined approach on Windows, macOS, Wayland, high-density screens and with a real screen reader",todo,D-040,Hosted build machines for Windows and macOS
+T-035,M1,"Translation keys for all text, with a fake-language check",todo,D-042,L-15
+T-036,M1,Panel description format for components,todo,D-041,
+T-037,M4,First display language packs and mirrored layout,todo,D-042,Z-03

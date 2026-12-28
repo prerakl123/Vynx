@@ -12,7 +12,7 @@ Six conclusions shape everything else:
 2. **500 MB is realistic for Lite and Remote modes, and for local Python with a lean server.** It is not realistic for every language running locally. On such machines, heavy projects belong on a remote host.
 3. **The interface must work without a GPU.** An old Pentium often has no usable modern graphics driver. Zed requires Vulkan on Linux and DirectX 11 on Windows, so this is a real gap to fill.
 4. **Matching PyCharm across the board is not a sensible first goal.** Start with excellent Python plus excellent remote, then widen through components.
-5. **The small footprint looks achievable.** Two bare editor prototypes held a 100 MB file in 19–25 MB of memory. VS Code used 893 MB with one ordinary file open (section 3).
+5. **The small footprint looks achievable.** Three bare editor prototypes held a 100 MB file in 14–25 MB of memory. VS Code used 893 MB with one ordinary file open (section 3).
 6. **Agents are first-class users.** Any AI agent, cloud or local, can use the IDE's own code intelligence through open protocols, and none is required.
 
 ## 2. Who it is for, and what it competes with
@@ -57,23 +57,22 @@ Measured on 2026-12-28 on a 4-core Linux container, using Django (about 534,000 
 
 The PyCharm memory figure is from first launch only, before accepting its licence, so it is not a like-for-like comparison with a project open. VS Code ran on a virtual display without a GPU, which can raise its memory use, so expect a lower figure on a normal desktop. Our rule is to use **no more than a quarter of VS Code's idle memory in the same test** (D-034), and to publish the test so others can repeat it.
 
-### First M0 results
+### M0 results
 
-The same bare editor surface was built twice (code on `feature/m0-ui-toolkit`). Each opened a 100 MB, 2.7-million-line file at 1366×768, drawing on the CPU.
+The same bare editor was built three ways (code on `feature/m0-ui-toolkit`). Each opened a 100 MB, 2.7-million-line file at 1366×768, drew on the CPU, and was limited to 120 MB of memory and one fifth of a modern CPU core.
 
-| | Own thin layer | Slint |
-|---|---:|---:|
-| Start, with the file open | 54 ms | 50 ms* |
-| Memory after scrolling | 25 MB | 19 MB |
-| CPU time per key press | 0.27 ms | 0.52 ms |
-| CPU time per scroll step | 1.18 ms | 2.52 ms |
-| CPU use with soft blinking cursor | 0.46% | 0.92% |
-| CPU use with still cursor | 0.01% | 0.02% |
-| Program size | 5.3 MB | 16.2 MB |
+| | Own layer only | Slint only | **Combined** |
+|---|---:|---:|---:|
+| Start, with the file open | 304 ms | 312 ms | 388 ms |
+| Memory after scrolling | 23 MB | 16 MB | 17 MB |
+| CPU time per key press | 0.31 ms | 0.57 ms | 1.40 ms |
+| CPU time per scroll step | 1.38 ms | 2.93 ms | 2.96 ms |
+| CPU use, soft blinking cursor | 0.51% | 1.12% | 1.38% |
+| CPU use, still cursor | 0.01% | 0.02% | 0.17% |
 
-\*Slint's time stops when its event loop starts, slightly before the first drawing, so the two are not directly comparable.
+*Combined* also draws menus, a search box, a 199-item file list and a status bar, which the others do not. Start is measured to first drawing for the own layer, and to the event loop starting for the other two. Every build kept up with the test's pace.
 
-These prototypes have no menus, highlighting, language support or real editing, and ran once on a modern cloud CPU. They show that the base cost is low, not that the finished IDE will be this small. An old Pentium will be several times slower.
+**Limits:** this imitates a slow machine by rationing a modern processor. A real old Pentium does each piece of work more slowly; at a guess of five times slower, a combined scroll step would take about 15 ms against a 16 ms target, which is tight. These prototypes also have no highlighting, language support or saving. Real hardware must confirm the result.
 
 ### What a 500 MB machine means
 
@@ -109,14 +108,25 @@ These limits are targets for the real product. The minimum CPU is baseline x86-6
 
 **CPU drawing first, GPU optional (D-004, D-027).** Only changed regions are redrawn, and only visible lines are drawn, so file length does not matter. On capable machines the same glyph cache feeds a GPU path for 120 Hz displays.
 
-**UI toolkit: leaning towards a combination (D-005, still open).** Use Slint for panels, menus, settings and dialogs, and our own drawing for the editor text.
+**UI toolkit: Slint for panels, our own drawing for editor text (D-040, recommended).** The combined prototype puts an invisible native text field under our drawing. It supplies typing, input methods and screen-reader access, while we draw every visible character.
 
-- Both passed the speed and memory limits easily, so features now decide it.
-- Slint saves months of work on ordinary controls, and reports better accessibility and input-method support than most Rust toolkits.
-- Slint alone is a poor fit for the text itself. In the test its cursor drifted out of line with the characters, because its text element rounds widths and we found no way to ask where each character sits. An editor needs that for selections, cursors and inline hints.
-- Our own text surface was about twice as fast per key press and scroll step.
+| Check | Result |
+|---|---|
+| Input methods | Pass. Korean was typed through IBus; composition showed live and the finished text reached the document |
+| Screen-reader access | Pass at the system interface: a test client read the menus, file list, editor text, current line and cursor. Not yet tried with a real screen reader and a person |
+| Mixed scripts | Pass. Hindi, Arabic, Chinese, Japanese, accents and emoji drew correctly, with the cursor in the right place in mixed Arabic and English |
+| Speed and memory under T0 limits | Pass (section 3) |
+| Licence | Usable free of charge, with two conditions below |
 
-Before deciding, M0 must still show the two working in one window, test input methods and screen readers, repeat the runs under T0 limits, and confirm Slint's licence terms. GPUI and Floem were left out of this round (D-006).
+What the test taught us:
+
+- **We must move the cursor ourselves.** Slint's field handles Home and End differently on right-to-left lines when it is hidden.
+- **Slint's own cursor blink cannot be switched off directly.** It kept repainting the editor and used 0.55% CPU when idle, over our limit. Shrinking the hidden field cut this to 0.17%, which meets the 0.5% limit but not the 0.1% target.
+- **Code lines need a fixed left-to-right base direction.** By default, a line starting with Arabic was reordered as right-to-left.
+
+**Slint's free licence** asks for a visible Slint credit in the About screen or on the download page, and forbids exposing Slint's own interface to others. So components describe their panels through our own small format, never Slint directly (D-041). That also keeps us free to replace Slint later.
+
+Not tested yet: Windows, macOS, Wayland, high-density screens and mouse selection.
 
 **Consequences of having no webview.** Markdown preview must be drawn natively. Notebook outputs that are HTML or JavaScript (Plotly, widgets) cannot display inside the IDE; they will show a static image where one exists, or open in the browser. This is the biggest visible cost of the no-webview rule.
 
@@ -155,6 +165,25 @@ Users can also map unusual file types to any installed language, globally or per
 
 **Index depth is a setting per language and project:** `off`, `open files`, `project`, or `project + dependencies`. Each choice shows disk and memory use. Other controls cover excluded folders, CPU share, memory ceiling, pausing on battery, and where the index lives. Indexes sit on disk and are read on demand, so they do not have to fit in memory.
 
+### Display language packs
+
+The IDE's own language is a component too (D-042). To avoid confusion, the interface calls these **display languages** and the coding ones **programming languages**.
+
+| A pack contains | Notes |
+|---|---|
+| Translated menus, settings, messages and onboarding | English is built in and fills any gaps |
+| Regional formats | Dates, numbers, plurals, sorting and first day of the week |
+| Layout direction | Mirrored panels for Arabic, Hebrew and similar; code itself stays left to right |
+| Optional extras, each separate | Fonts for that script, spelling dictionary for comments, translated help |
+
+- **What stays in the core:** drawing every script, input methods and screen-reader support. People can type and read their own language before installing any pack, provided the system has a font for it.
+- **Onboarding** starts in the system's language when a pack exists, with a language picker on the first screen.
+- **Packs are data only**, so they are safe to share and the community can write them. Each third-party component carries its own translations.
+- **Built in from M1:** every visible text goes through a translation key from the start, because adding this later means touching every screen. An automatic check uses a fake, longer language to catch missed texts and cramped layouts.
+- **Kept in English:** command names in scripts, log files and error codes, so searches and support work everywhere. The message beside a code is translated.
+
+First packs are planned for M4, chosen by where testers are.
+
 ### VS Code extensions
 
 We will not run them (D-009). They need a JavaScript runtime, which conflicts with the project's main rule, and the Microsoft Marketplace terms exclude other products. We can import themes, snippets and keymaps where their licences allow. Reusing the standard LSP and DAP protocols gives us most language support without extensions.
@@ -179,13 +208,14 @@ The exact contents are in `tracking/components.csv`. The host agent used on remo
 
 **Onboarding, one short pass:**
 
-1. **Check the machine** locally: memory, cores, graphics, and which other editors are installed. Nothing is sent anywhere.
-2. **Bring your setup** from another editor, or start fresh (section 12).
-3. **Choose a mode.** One is recommended with a reason, such as "This machine has 1 GB of memory, so we suggest Lite or Remote." Each card shows its description, contents, download size and expected memory.
-4. **Adjust components.** Tick or untick; totals update as you go.
-5. **Pick a look and keys.** Live theme and cursor preview; keep your old shortcuts or use ours.
-6. **AI, if you want it.** Choose a cloud agent, a local model, or none. The default is none.
-7. **Start working** while downloads continue. The editor is usable straight away.
+1. **Choose a display language**, preset from the system.
+2. **Check the machine** locally: memory, cores, graphics, and which other editors are installed. Nothing is sent anywhere.
+3. **Bring your setup** from another editor, or start fresh (section 12).
+4. **Choose a mode.** One is recommended with a reason, such as "This machine has 1 GB of memory, so we suggest Lite or Remote." Each card shows its description, contents, download size and expected memory.
+5. **Adjust components.** Tick or untick; totals update as you go.
+6. **Pick a look and keys.** Live theme and cursor preview; keep your old shortcuts or use ours.
+7. **AI, if you want it.** Choose a cloud agent, a local model, or none. The default is none.
+8. **Start working** while downloads continue. The editor is usable straight away.
 
 "Skip" gives Lite. Later, opening a file the IDE cannot fully support shows one quiet offer to add that language. Modes can be switched without reinstalling, set per project, exported, and shared with a team. Switching mode turns components off but never deletes them without asking.
 
@@ -353,7 +383,7 @@ Each milestone ends on evidence, not a date. Calendar estimates need your weekly
 
 | Milestone | Delivers | Done when |
 |---|---|---|
-| **M0 Prove it** | Two UI toolkit experiments and a protocol experiment | The chosen toolkit passes under T0 limits with input methods and a screen reader; D-005 is decided. *First speed and memory runs are done* |
+| **M0 Prove it** | Two UI toolkit experiments and a protocol experiment | The chosen toolkit passes under T0 limits with input methods and screen-reader access (*done*); the owner accepts D-040; the protocol experiment passes |
 | **M1 Editor** | Core editor, cursor and motion, command-line engine, settings, keymaps, themes, search, terminal, budget checks | We can edit this project in it all day without losing data |
 | **M2 Components** | Component manager, language parts, modes, onboarding, LSP, import from VS Code and JetBrains, install and removal on three systems | A new user goes from download to a working Python setup without reading documentation |
 | **M3 Remote and agents (Alpha)** | SSH agent, reconnection, remote terminals and languages; agent panel and MCP server | A full working day on a remote host, including dropped connections; an AI agent completes and tests a change there, reviewed in the IDE |
@@ -402,7 +432,7 @@ Fallback names with no matching product found: Codefinch, Quillfinch, Codetern.
 | Risk | Why it matters | Response |
 |---|---|---|
 | Scope | IDEs of this breadth are built by large funded teams | Python and remote first; milestone gates; everything else is a component |
-| UI toolkit cannot do it | Forces a rewrite later | M0 decides before product code |
+| UI toolkit falls short on Windows, macOS or real old hardware | Forces a rewrite later | M0 passed on Linux; build on all systems from M1; components never touch Slint directly |
 | Text input, fonts, screen readers | Often neglected in native toolkits, and essential for many users | Part of the M0 test, not left until the end |
 | Requirements keep growing | Agents, import, motion and installers were all added in planning; each delays the first usable version | New ideas go into the trackers with a milestone; M1 stays limited to the editor itself |
 | AI agents cause damage or leak code | They can edit files and run commands | Permissions, separate copies, checkpoints, and off by default |
@@ -416,7 +446,7 @@ Fallback names with no matching product found: Codefinch, Quillfinch, Codetern.
 
 1. **Focus:** is Python plus remote right for the first release? *Recommended: yes.*
 2. **Name:** Vynx is in use by several software companies. Keep it and run a trademark check before release, or pick a cleaner name now? *Recommended: keep it for now, and check before the first release.*
-3. **Licence and money:** open source, and will you want to charge for something? *Recommended: Apache-2.0, keeping the option of paid team services.* Slint's terms must be checked against this choice.
+3. **Licence and money:** open source, and will you want to charge for something? *Recommended: Apache-2.0, keeping the option of paid team services.* Slint's free licence allows this, with a visible credit.
 4. **People and time:** solo or with contributors, and how many hours a week? This decides whether calendar dates are possible.
 
 5. **Mac access:** do you know anyone with a Mac who could try Beta builds?

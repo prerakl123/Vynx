@@ -32,3 +32,6 @@ ai-completion,ai,process,Inline suggestions from a cloud or local model,no,no,no
 local-models,ai,process,"Find or set up Ollama, LM Studio or llama.cpp, here or on the remote host",no,no,no,no,no,no,yes,yes,M4
 import-assistant,tool,process,Detect other editors and import their setup; removed after use if wanted,yes,yes,yes,yes,yes,yes,yes,yes,M2
 sound-cues,tool,data,"Quiet sounds for save, build and breakpoint; off by default",no,no,no,no,no,no,no,yes,post-1.0
+display-language-packs,display language,data,Translated interface and regional formats; one per language; chosen in onboarding for any mode,no,no,no,no,no,no,no,no,M4
+script-fonts,display language,data,Fonts for scripts the system lacks; one per script,no,no,no,no,no,no,no,no,M4
+spelling-dictionaries,display language,data,Spelling in comments and documents; one per language,no,no,no,no,no,no,no,no,post-1.0
