@@ -1,0 +1,27 @@
+id,group,what,target,hard_limit,tier,enforced_from,latest_result
+L-01,Config,All settings layers from cache,5 ms,10 ms,T0,M1,not measured
+L-02,Config,All settings layers with cache rebuild,30 ms,60 ms,T0,M1,not measured
+L-03,Config,Apply one changed setting live,16 ms,50 ms,T0,M1,not measured
+L-04,Config,Keymap,3 ms,8 ms,T0,M1,not measured
+L-05,Config,Theme load or switch,10 ms,16 ms,T0,M1,not measured
+L-06,Config,File-type mappings for all languages,2 ms,5 ms,T0,M2,not measured
+L-07,Config,Mode file,2 ms,5 ms,T0,M2,not measured
+L-08,Config,Component list with 100 installed,10 ms,20 ms,T0,M2,not measured
+L-09,Config,Project settings and trust check,5 ms,15 ms,T0,M2,not measured
+L-10,Config,Snippets for one language,3 ms,10 ms,T0,M2,not measured
+L-11,Config,Tasks and debug configurations,5 ms,15 ms,T0,M4,not measured
+L-12,Config,SSH host list,10 ms,30 ms,T0,M3,not measured
+L-13,Config,Restore window layout and open tabs,30 ms,80 ms,T0,M1,not measured
+L-14,Config,Open settings screen,50 ms,100 ms,T0,M1,not measured
+S-01,Startup,Start to usable editor,400 ms,800 ms,T0,M1,not measured
+S-02,Startup,Start to usable editor,150 ms,300 ms,T1,M1,not measured
+S-03,Startup,First load of one grammar,30 ms,80 ms,T0,M2,not measured
+R-01,Response,Key press to drawn text at 95th percentile,16 ms,33 ms,T0,M0,not measured
+R-02,Response,Frame time while scrolling at 1366x768,16 ms,33 ms,T0,M0,not measured
+R-03,Response,Open a 100 MB text file to first view,300 ms,1000 ms,T0,M0,not measured
+M-01,Memory,UI plus engine in Lite with 5 files open,80 MB,120 MB,T0,M0,not measured
+M-02,Memory,UI plus engine excluding language servers,180 MB,250 MB,T1,M2,not measured
+M-03,Memory,Remote agent idle excluding language servers,30 MB,60 MB,Host,M3,not measured
+N-01,Remote,Reconnect after network returns,1 s,3 s,T0,M3,not measured
+N-02,Remote,Extra typing delay at 200 ms network delay,0 ms,2 ms,T0,M3,not measured
+Z-01,Size,Core download (compressed),20 MB,35 MB,All,M1,not measured

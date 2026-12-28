@@ -1,0 +1,24 @@
+id,milestone,task,status,decisions,notes
+T-001,M0,"Confirm focus, working name and licence",todo,D-019 D-020 D-021,Owner decision
+T-002,M0,Create private GitHub repository and push this project,todo,D-023,Owner approval needed
+T-003,M0,"Check domains, GitHub names and trademark registers",todo,D-021,Not reachable from the cloud session
+T-004,M0,"Pin Rust toolchain and set up builds for Linux, Windows and macOS",todo,D-001,
+T-005,M0,Create T0 imitation: memory and CPU limited container,todo,D-018,
+T-006,M0,"Slint experiment: open, scroll and edit 100 MB file on CPU",todo,D-004 D-005,Record R-01 R-02 R-03 M-01
+T-007,M0,Own-layer experiment with the same test,todo,D-004 D-005,Record R-01 R-02 R-03 M-01
+T-008,M0,"Test input methods, screen reader, mixed scripts and scaling in both",todo,D-005,
+T-009,M0,Protocol experiment: numbered edits over SSH at 200 ms delay,todo,D-002 D-003 D-007,
+T-010,M0,Write comparison and decide toolkit,todo,D-005,Ends M0
+T-011,M1,"Text buffer, undo and crash-safe recovery",todo,D-003,
+T-012,M1,Editor view with multiple cursors and splits,todo,D-005,
+T-013,M1,"Settings schema, layers, cache and settings screen",todo,D-014 D-015,L-01 to L-03 and L-14
+T-014,M1,Benchmarks and automatic budget checks,todo,D-016 D-017,Do before other loaders
+T-015,M1,"Keymaps, themes, search, terminal and startup report",todo,D-016,
+T-016,M2,"Component format, manager, signing and offline install",todo,D-010 D-011,
+T-017,M2,LSP client with memory ceilings and restart,todo,D-010,
+T-018,M2,"Python parts: mapping, grammar, indexer, ty and Ruff",todo,D-013 D-022,
+T-019,M2,"Modes, machine check and onboarding",todo,D-012,
+T-020,M3,"Remote agent: upload, version match, reconnect and port forwarding",todo,D-007 D-008,
+T-021,M4,"Debugging, tests, environments, Git and refactoring",todo,D-020,
+T-022,M4,Validate T0 on a real low-end machine,todo,D-017 D-018,Needs hardware
+T-023,M5,"Accessibility review, stable interfaces, signed updates and docs",todo,,

@@ -1,0 +1,25 @@
+id,date,area,decision,status,alternatives,reason,consequence
+D-000,2026-12-28,Requirement,"No Electron, webview or JavaScript framework in the IDE",accepted,Electron; Tauri,Owner's requirement,Notebook HTML and JS output cannot render inside the IDE
+D-001,2026-12-28,Language,"Write the UI, engine and remote agent in Rust",proposed,Go; C++; Zig,No garbage collector pauses; strongest native UI options; one shared codebase,Slower compile times and steeper learning curve
+D-002,2026-12-28,Architecture,"Keep UI and engine separate behind one versioned protocol, even locally",proposed,Single program with remote added later,Remote works by design and is tested daily,More design work at the start
+D-003,2026-12-28,Architecture,UI holds open text and sends numbered edits to the engine,proposed,Engine owns text; CRDT,Typing never waits for the network; simpler than CRDT with one writer,Live collaboration would need more work later
+D-004,2026-12-28,Rendering,Draw on the CPU by default with GPU optional,proposed,GPU only,T0 machines may lack a usable GPU driver,Large high-resolution screens need testing
+D-005,2026-12-28,UI toolkit,Choose between Slint and an own thin layer using M0 measurements,open,GPUI; Floem; iced; egui; GTK; Qt,"Highest-cost choice to reverse, so measure first",Blocks M1
+D-006,2026-12-28,UI toolkit,Leave GPUI and Floem out of the first M0 round,proposed,Test every toolkit,GPUI is built around the GPU; Floem had reported input-method and accessibility gaps in 2025,Revisit if both M0 candidates fail
+D-007,2026-12-28,Remote,Use the system ssh program for connections,proposed,Built-in Rust SSH library,"Existing keys, jump hosts and tokens already work",Windows OpenSSH behaviour needs testing
+D-008,2026-12-28,Remote,Upload one self-contained agent per host; no open ports or admin rights,proposed,Require manual server install,Works on locked-down and offline servers,Must build for each host architecture
+D-009,2026-12-28,Extensibility,"Do not run VS Code extensions; import themes, snippets and keymaps",proposed,Ship a Node extension host,Needs a JS runtime (34 MB idle when measured) and Marketplace terms exclude us,Smaller catalogue at launch
+D-010,2026-12-28,Extensibility,"Three component kinds: data, sandboxed WASM, separate process",proposed,Native plugins loaded in-process,Rust has no stable plugin ABI; isolation protects the IDE,Extra memory per process
+D-011,2026-12-28,Extensibility,Small core; everything else is a downloadable component,accepted,One large install,Owner's requirement,"Needs a component manager, signing and hosting"
+D-012,2026-12-28,Modes,"Modes are described presets of components and settings, chosen in onboarding",accepted,Separate editions,Owner's requirement,Each mode must be tested as a set
+D-013,2026-12-28,Languages,"Split each language into mapping, grammar, indexer, intelligence, lint, environment, debugger and tests",accepted,One package per language,Owner's requirement: mapping and indexing downloadable and configurable,More packages; bundles hide this from users
+D-014,2026-12-28,Settings,"Typed settings with one schema that generates UI, validation and docs",proposed,Untyped JSON,Extensive settings stay searchable and consistent,Schema needed before any setting is added
+D-015,2026-12-28,Settings,TOML text files with a compiled binary cache,proposed,JSON; YAML; database,Readable and comment-friendly; cache meets load limits,Cache must be rebuilt safely
+D-016,2026-12-28,Performance,"Every kind of config has a target and a hard load-time limit, checked in development",accepted,Optimise near release,Owner's requirement,Each loader needs a benchmark
+D-017,2026-12-28,Performance,Gate changes on instruction counts; gate releases on timings from fixed hardware,proposed,Timings on shared CI,Shared build machines give noisy timings,Needs one fixed low-end machine before Beta
+D-018,2026-12-28,Platform,T0 is 64-bit Linux with 500 MB RAM; no 32-bit; baseline x86-64,proposed,Support 32-bit; Windows at 500 MB,Windows 10 and 11 need more than 500 MB themselves,Some very old Pentiums excluded
+D-019,2026-12-28,Licence,Apache-2.0 recommended,open,GPL-3.0; source-available; proprietary,Encourages adoption and leaves paid services possible,Check against Slint terms; no copying GPL code
+D-020,2026-12-28,Scope,First release focuses on Python and remote development,proposed,Broad multi-language 1.0,Narrow enough to finish and be distinctive,Other languages wait until after 1.0
+D-021,2026-12-28,Name,Codefinch as working name,proposed,Quillfinch; Codetern; Codewren; Featheride; Nimbra,"Free on crates.io, PyPI and npm; no conflicting product found in search","Domains, GitHub and trademark registers not yet checked"
+D-022,2026-12-28,Python,ty is the default intelligence component; Pyright and Pyrefly selectable,proposed,Pyright; Pyrefly,66 MB on Django against 209 MB and 432 MB in one run,Compare completion quality before M2 ends
+D-023,2026-12-28,Process,Track plan and decisions as Markdown and CSV in Git,accepted,Jira; Notion; GitHub Projects,"Owner's requirement: trackable, light and movable",No automatic reminders or boards
