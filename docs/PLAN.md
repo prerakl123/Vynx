@@ -391,7 +391,7 @@ Names are protected by *trademark*, not copyright. This is what we could check o
 
 - **Legal:** other software businesses already use the name, so registering it could be harder and an objection is possible. Search the USPTO, EUIPO, India and WIPO registers before any public release.
 - **Search:** ranking for "Vynx" alone will compete with those companies. Always pair it with the subject: **Vynx IDE**. `vynx-ide` is also free on all three package registries.
-- **Cost of changing:** low while private. The name stays in one place in the code until the legal check is done.
+- **Cost of changing:** low until the first release. The name stays in one place in the code until the legal check is done.
 
 Fallback names with no matching product found: Codefinch, Quillfinch, Codetern.
 
@@ -415,7 +415,7 @@ Fallback names with no matching product found: Codefinch, Quillfinch, Codetern.
 ## 19. Decisions needed from you
 
 1. **Focus:** is Python plus remote right for the first release? *Recommended: yes.*
-2. **Name:** Vynx is in use by several software companies. Keep it and run a trademark check before release, or pick a cleaner name now? *Recommended: keep it while private, and check before going public.*
+2. **Name:** Vynx is in use by several software companies. Keep it and run a trademark check before release, or pick a cleaner name now? *Recommended: keep it for now, and check before the first release.*
 3. **Licence and money:** open source, and will you want to charge for something? *Recommended: Apache-2.0, keeping the option of paid team services.* Slint's terms must be checked against this choice.
 4. **People and time:** solo or with contributors, and how many hours a week? This decides whether calendar dates are possible.
 
@@ -425,7 +425,7 @@ M0 is already under way; it does not depend on these answers.
 
 ## 20. Repository and moving between machines
 
-One private GitHub repository, with work split by branch prefix (D-035):
+One GitHub repository, [prerakl123/Vynx](https://github.com/prerakl123/Vynx), public for now by the owner's choice (D-038). Work is split by branch prefix (D-035):
 
 | Prefix | Holds |
 |---|---|
@@ -436,7 +436,7 @@ One private GitHub repository, with work split by branch prefix (D-035):
 | `fix/` | Bug fixes |
 | `release/` | Release preparation |
 
-**Protection has two limits.** Branch protection controls who can *change* a branch, not who can *read* it: anyone with access to the repository can read every branch. It may also need a paid GitHub plan on private repositories. While you are the only member, nobody else can see anything. Before inviting anyone or going public, move `docs/` to its own private repository (D-036).
+**Protection has a limit.** Branch protection controls who can *change* a branch, not who can *read* it. While the repository is public, anyone can read this plan. To restrict it to chosen people later, make the repository private, or move `docs/` to its own private repository (D-036). Anything already copied by others stays public.
 
 To continue on another machine, clone the repository and check out `docs/plan`.
 
