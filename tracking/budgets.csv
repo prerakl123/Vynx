@@ -22,8 +22,10 @@ R-03,Response,Open a 100 MB text file to first view,300 ms,1000 ms,T0,M0,"Pass o
 M-01,Memory,UI plus engine in Lite with 5 files open,80 MB,120 MB,T0,M0,Combined prototype: 17 MB under T0 limits; far fewer features than the real target
 M-02,Memory,UI plus engine excluding language servers,180 MB,250 MB,T1,M2,not measured
 M-03,Memory,Remote agent idle excluding language servers,30 MB,60 MB,Host,M3,not measured
-N-01,Remote,Reconnect after network returns,1 s,3 s,T0,M3,not measured
-N-02,Remote,Extra typing delay at 200 ms network delay,0 ms,2 ms,T0,M3,not measured
+N-01,Remote,Reconnect after network returns (100 ms network delay),1 s,3 s,T0,M3,Pass: 1.1 to 1.6 s
+N-02,Remote,Extra typing delay at 200 ms network delay,0 ms,2 ms,T0,M3,Pass: 0.24 ms p95 against 0.22 ms on a nearby host
+N-03,Remote,Reconnect after network returns (200 ms network delay),1 s,3.5 s,T0,M3,Within limit: 0.6 to 3.0 s
+N-04,Remote,Completion delay beyond the network delay during a bulk transfer,50 ms,200 ms,T1,M3,About 54 ms typical at 200 ms delay
 Z-01,Size,Core download (compressed),20 MB,35 MB,All,M1,not measured
 A-01,Motion,Any animation except cursor blink,120 ms,150 ms,All,M1,not measured
 A-02,Motion,Key press during an animation: jump to latest state,1 frame,1 frame,All,M1,not measured

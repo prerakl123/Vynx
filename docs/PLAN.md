@@ -317,7 +317,39 @@ The numbers are initial engineering targets. M0 and M1 will show which need chan
 
 Also planned: automatic port forwarding, per-host components and settings, and visible host memory use. Hosts start with Linux on x86-64 and ARM64. WSL and containers reuse the same agent afterwards.
 
-**Targets:** agent under 60 MB of memory when idle, excluding language servers; typing speed unaffected at 200 ms of network delay; reconnection within 3 seconds of the network returning.
+**Targets:** agent under 60 MB of memory when idle, excluding language servers; typing speed unaffected at 200 ms of network delay; reconnection within 3 seconds of the network returning at 100 ms of delay, and 3.5 seconds at 200 ms (D-046).
+
+### Results of the remote typing experiment
+
+A test client typed 40 keys a second into a 1 MB file held on a "remote" host, over the real system `ssh`, while a tool on the host also suggested changes. Network packets were really delayed, including outages. Code is on `feature/m0-remote-typing`.
+
+| Connection | Key press to text ready (95th percentile) | Host confirms the edit | Completion list arrives |
+|---|---:|---:|---:|
+| Nearby, 2 ms delay | 0.22 ms | 3 ms | 3 ms |
+| Slow, 200 ms delay | 0.24 ms | 201 ms | 204 ms |
+| Slow and uneven, up to 160 ms extra | 0.26 ms | 303 ms | 319 ms |
+| Slow, with a 10 MB transfer running | 0.23 ms | 254 ms | 254 ms |
+| Slow, one fifth of a CPU core | 0.24 ms | 201 ms | 204 ms |
+
+Delays are for the round trip; the last two columns are typical values.
+
+- **Typing does not feel the network.** Without a local copy, every key would take at least 200 ms to appear.
+- **Nothing was lost or mixed up.** Both copies were identical at the end of every run, including outages of 1 to 12 seconds with typing throughout. Suggested changes never damaged what was being typed.
+- **Completion does feel the network.** It cannot beat the delay, so the IDE should show local suggestions at once and add the host's when they arrive.
+
+| Reconnecting after an outage | Time after the network returned |
+|---|---:|
+| 100 ms delay | 1.1 to 1.6 s |
+| 200 ms delay, 1 to 3 s outage | 0.6 to 1.1 s |
+| 200 ms delay, 5 to 12 s outage | 2.1 to 3.0 s |
+
+**What it taught us:**
+
+- **SSH is slow to connect.** It needs about 13 round trips, so 2.8 s at 200 ms of delay. No option we tried shortens it. The IDE therefore keeps the old connection open and races new ones against it (D-045). With a single attempt at a time, it took 3.4 s.
+- **Large transfers need a limit.** Without one, completion took 0.9 s typically and 2.5 s at worst while 10 MB was moving. Allowing 256 KB on its way at a time brought this to 0.25 s, with almost no loss of transfer speed (D-044).
+- **A hidden buffering trap.** Rust's standard copy function held small messages back until more data arrived. Relays must pass data on immediately.
+
+**Not tested:** random packet loss, several files at once, and a real host far away.
 
 **Security:** the agent opens no network port, all traffic stays inside SSH, and the remote host is not trusted to run anything on the local machine.
 
@@ -429,7 +461,7 @@ Each milestone ends on evidence, not a date. Calendar estimates need your weekly
 
 | Milestone | Delivers | Done when |
 |---|---|---|
-| **M0 Prove it** | Two UI toolkit experiments and a protocol experiment | The chosen toolkit passes under T0 limits with input methods and screen-reader access (*done, D-040 accepted*); the protocol experiment passes |
+| **M0 Prove it** | Two UI toolkit experiments and a protocol experiment | The chosen toolkit passes under T0 limits with input methods and screen-reader access (*done, D-040 accepted*). The protocol experiment passes (*done*). **M0 is complete** |
 | **M1 Editor** | Core editor, cursor and motion, command-line engine, settings, keymaps, themes, search, terminal, budget checks | We can edit this project in it all day without losing data |
 | **M2 Components** | Component manager, language parts, modes, onboarding, LSP, import from VS Code and JetBrains, install and removal on three systems | A new user goes from download to a working Python setup without reading documentation |
 | **M3 Remote and agents (Alpha)** | SSH agent, reconnection, remote terminals and languages; agent panel and MCP server | A full working day on a remote host, including dropped connections; an AI agent completes and tests a change there, reviewed in the IDE |
