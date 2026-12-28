@@ -461,7 +461,7 @@ Each milestone ends on evidence, not a date. Calendar estimates need your weekly
 
 | Milestone | Delivers | Done when |
 |---|---|---|
-| **M0 Prove it** | Two UI toolkit experiments and a protocol experiment | The chosen toolkit passes under T0 limits with input methods and screen-reader access (*done, D-040 accepted*). The protocol experiment passes (*done*). **M0 is complete** |
+| **M0 Prove it** | Two UI toolkit experiments and a protocol experiment | The chosen toolkit passes under T0 limits with input methods and screen-reader access (*done, D-040 accepted*). The protocol experiment passes (*done*). **All experiments are done**; builds for all three systems, the design prototype and the owner decisions in section 19 remain |
 | **M1 Editor** | Core editor, cursor and motion, command-line engine, settings, keymaps, themes, search, terminal, budget checks | We can edit this project in it all day without losing data |
 | **M2 Components** | Component manager, language parts, modes, onboarding, LSP, import from VS Code and JetBrains, install and removal on three systems | A new user goes from download to a working Python setup without reading documentation |
 | **M3 Remote and agents (Alpha)** | SSH agent, reconnection, remote terminals and languages; agent panel and MCP server | A full working day on a remote host, including dropped connections; an AI agent completes and tests a change there, reviewed in the IDE |
