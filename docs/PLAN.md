@@ -1,6 +1,6 @@
 # Plan: a native, modular IDE
 
-Working name: **Codefinch**. Written 2026-12-28. Identifiers like D-004 refer to rows in `tracking/decisions.csv`.
+Name: **Vynx**. Written 2026-12-28. Identifiers like D-004 refer to rows in `tracking/decisions.csv`.
 
 ## 1. Summary
 
@@ -291,7 +291,7 @@ At first run, and later from the menu, the IDE looks for other editors and shows
 
 **Shortcuts:**
 
-- Presets for VS Code, JetBrains, Vim, Sublime Text, Emacs and Visual Studio, plus our own Codefinch layout.
+- Presets for VS Code, JetBrains, Vim, Sublime Text, Emacs and Visual Studio, plus our own Vynx layout.
 - Any preset can be the base, with personal changes on top. Presets adapt to Ctrl or ⌘.
 - Conflicts are listed with a choice, including those with system shortcuts.
 - "What was this in PyCharm?" search finds a command by its old name or shortcut.
@@ -375,22 +375,27 @@ Linux comes first through M3, with Windows and macOS built automatically from M1
 
 ## 17. Name
 
-Names are protected by *trademark*, not copyright, and no name is immune. What you need is a name nobody else is using for software, that you could register yourself. Distinctive invented words are also easier to rank in search.
+**Chosen by the owner: Vynx** (D-037). It is short, memorable and works as a command name.
 
-**Recommendation: Codefinch.** Finches are small and light, and Darwin's finches are known for adapting to their niche, which is what modes do. It is easy to say and spell, and "code" signals the subject.
+Names are protected by *trademark*, not copyright. This is what we could check on 2026-12-28:
 
-| Name | crates.io / PyPI / npm | Web search | View |
-|---|---|---|---|
-| **Codefinch** | Free on all three | No matching product found | **Recommended** |
-| Quillfinch | Free on all three | No matching product found | Good backup; less obviously about code |
-| Codetern | Free on all three | No matching product found | Fine; may be heard as "code turn" |
-| Codewren | Free on all three | Close to CodeWright, an old code editor | Avoid; Wren is also a programming language |
-| Featheride | Free on all three | Similar "Feather" projects exist | Avoid; can be read as "feather ride" |
-| Nimbra | Free on all three | Registered software trademark, and a Rust email app | Rejected |
+| Check | Result |
+|---|---|
+| crates.io, PyPI and npm | `vynx` is free on all three |
+| Code editors or developer tools called Vynx | None found |
+| Software companies called Vynx | **Several**, including Vynx Solutions (AI and web development), Vynx in Argentina (AI automation), Vynx in Brazil, VYNX Group (telecom and software) and VynX Solutions Hub in Peru |
+| Similar names | Vynix (software), and developer tools Fynix and Nyx |
+| Trademark registers, domains and app stores | **Not checked**; not reachable from here |
 
-**Not yet checked:** web domains, GitHub account names, app stores, and official trademark registers (USPTO, EUIPO, India and WIPO). Check these before any public use, with a trademark professional before spending on branding. Until then the name lives in one place in the code, so changing it stays cheap.
+**What this means:**
 
-**Search visibility:** use one consistent line, "Codefinch: a lightweight native IDE", and publish pages for what people really search for, such as "lightweight PyCharm alternative", "IDE for low RAM", "IDE for local AI agents" and "remote Python IDE over SSH", backed by repeatable benchmarks.
+- **Legal:** other software businesses already use the name, so registering it could be harder and an objection is possible. Search the USPTO, EUIPO, India and WIPO registers before any public release.
+- **Search:** ranking for "Vynx" alone will compete with those companies. Always pair it with the subject: **Vynx IDE**. `vynx-ide` is also free on all three package registries.
+- **Cost of changing:** low while private. The name stays in one place in the code until the legal check is done.
+
+Fallback names with no matching product found: Codefinch, Quillfinch, Codetern.
+
+**Search visibility:** use one consistent line, "Vynx IDE: a lightweight native IDE", and publish pages for what people really search for, such as "lightweight PyCharm alternative", "IDE for low RAM", "IDE for local AI agents" and "remote Python IDE over SSH", backed by repeatable benchmarks.
 
 ## 18. Risks
 
@@ -410,7 +415,7 @@ Names are protected by *trademark*, not copyright, and no name is immune. What y
 ## 19. Decisions needed from you
 
 1. **Focus:** is Python plus remote right for the first release? *Recommended: yes.*
-2. **Name:** go with Codefinch as the working name? *Recommended: yes, pending the legal checks.*
+2. **Name:** Vynx is in use by several software companies. Keep it and run a trademark check before release, or pick a cleaner name now? *Recommended: keep it while private, and check before going public.*
 3. **Licence and money:** open source, and will you want to charge for something? *Recommended: Apache-2.0, keeping the option of paid team services.* Slint's terms must be checked against this choice.
 4. **People and time:** solo or with contributors, and how many hours a week? This decides whether calendar dates are possible.
 
@@ -443,6 +448,6 @@ To continue on another machine, clone the repository and check out `docs/plan`.
 - Microsoft: [Marketplace terms](https://www-0.nuget.org/policies/Terms), [coverage of their effect on other editors](https://www.devclass.com/development/2025/04/08/vs-code-extension-marketplace-wars-cursor-users-hit-roadblocks/1629343)
 - Agent Client Protocol: [Zed](https://zed.dev/acp), [Thoughtworks Radar](https://www.thoughtworks.com/radar/platforms/agent-client-protocol-acp); local models: [Martin Fowler's site on local coding models](https://martinfowler.com/articles/exploring-gen-ai/local-models-for-coding-factors.html)
 - Slint: [backends and renderers](https://docs.slint.dev/latest/docs/slint/guide/backends-and-renderers/backends_and_renderers/); toolkit accessibility: [2025 survey of Rust GUI libraries](https://app.daily.dev/posts/a-2025-survey-of-rust-gui-libraries-gyvdgqpur) (a year old; M0 retests this)
-- Names: [Nimbra trademark](https://markinton.com/trademark/nimbra-75698640), [Nimbra email app](https://producthunt.com/products/nimbra), [CodeWright](https://www.wikipedia.org/wiki/CodeWright)
+- Name: [Vynx Solutions](https://github.com/vynx-solutions), [Vynx, Argentina](https://tracxn.com/d/companies/vynx/__QQ-XkFeidaT4ZIkQRAKqznJHuc5extvrDRVY0itLiyc), [Vynx, Brazil](https://www.zoominfo.com/c/vynx/430372927), [VYNX Group](https://vynxgroup.com/), [VynX Solutions Hub](https://vynx.group/)
 
 Competitor details come mostly from search summaries of these pages, so recheck them before quoting publicly.

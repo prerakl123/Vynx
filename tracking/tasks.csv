@@ -1,7 +1,7 @@
 id,milestone,task,status,decisions,notes
-T-001,M0,"Confirm focus, working name and licence",todo,D-019 D-020 D-021,Owner decision
-T-002,M0,Create private GitHub repository and push this project,doing,D-023,Repository form offered; waiting for the owner to create it
-T-003,M0,"Check domains, GitHub names and trademark registers",todo,D-021,Not reachable from the cloud session
+T-001,M0,"Confirm focus, working name and licence",todo,D-019 D-020 D-037,Owner decision
+T-002,M0,Create private GitHub repository and push this project,doing,D-023,Created by the owner as Vynx; push pending
+T-003,M0,"Check domains, GitHub names and trademark registers",todo,D-037,Not reachable from the cloud session
 T-004,M0,"Pin Rust toolchain and set up builds for Linux, Windows and macOS",todo,D-001,
 T-005,M0,Create T0 imitation: memory and CPU limited container,todo,D-018,
 T-006,M0,"Slint experiment: open, scroll and edit 100 MB file on CPU",doing,D-004 D-005,First run done on feature/m0-ui-toolkit; repeat with T0 limits

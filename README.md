@@ -1,4 +1,4 @@
-# Codefinch: plan and trackers
+# Vynx: plan and trackers
 
 This is the `docs/plan` branch. It is kept apart from the code and never merged into `main`.
 
