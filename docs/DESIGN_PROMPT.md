@@ -12,13 +12,21 @@ Paste these into one design tool chat, in order. Prompt 1 sets the style, so cho
 | 6 | Themes, states, small screens and uninstall |
 | 7 | Handoff files for implementation |
 
+## Already used Prompt 1?
+
+Paste this instead of starting again:
+
+```text
+One change to the brief: this is a multi-language IDE, not a Python one. Use a mixed project called "orders-api" with a Python service (api/), a TypeScript React web app (web/) and a small Rust worker (worker/). Show Python and TypeScript files side by side in the main window, and check that the syntax colours work for both. The status bar shows the active toolchain for the current file's language. Keep the visual direction as it is.
+```
+
 ## Prompt 1: brief, style and main window
 
 ```text
 Design a desktop code editor (IDE) called Vynx. It is a native app for Windows, macOS and Linux, not a website. Think of the depth of PyCharm with the calm of a small, fast tool.
 
 WHO IT IS FOR
-A developer on a modest laptop, mainly writing Python, whose heavier work runs on a server over SSH, often with AI coding agents working alongside. They look at this screen for eight hours a day.
+A developer on a modest laptop, working across several languages in one project, most often Python, JavaScript and TypeScript, and also Rust, Go, C++ or Java, whose heavier work runs on a server over SSH, often with AI coding agents working alongside. They look at this screen for eight hours a day.
 
 WHAT IT SHOULD FEEL LIKE
 Quiet, precise, quick, a little warm. The code is the brightest thing on screen; the interface recedes. Dense enough for experts but never cramped. Distinctive without decoration.
@@ -46,9 +54,9 @@ THE MAIN WINDOW CONTAINS
 - In the active editor: breadcrumbs, line numbers, a pinned function header, fold arrows, Git change marks, one error with a wavy underline, a soft active-line highlight, matching brackets, an active indent guide, a minimap and thin scrollbars.
 - Bottom panel with tabs: Terminal, Problems, Output, Debug console, Tests.
 - Right panel, collapsed by default: Agents or Outline.
-- Status bar: branch, errors and warnings, background task progress, line and column, indentation, file encoding, language, Python environment, remote host, memory used by the IDE.
+- Status bar: branch, errors and warnings, background task progress, line and column, indentation, file encoding, language, the active toolchain for that language (a Python environment, a Node version, a Rust toolchain), remote host, memory used by the IDE.
 
-Use believable content: a Python web service called "orders-api" with files such as app/main.py, app/services/pricing.py and tests/test_pricing.py. Write real-looking code, not placeholder text.
+Use believable content: a mixed-language project called "orders-api" with a Python service (api/app/services/pricing.py, api/tests/test_pricing.py), a TypeScript web app (web/src/components/OrderTable.tsx, web/package.json) and a small Rust worker (worker/src/main.rs). In the main window, show a Python file in the left pane and a TypeScript React file in the right one, so the syntax colours are proven on both. Write real-looking code, not placeholder text. No language should look like the default: nothing in the layout may assume Python.
 ```
 
 ## Prompt 2: editor details, command palette and search
@@ -59,7 +67,7 @@ Continue in the chosen direction. Same colours, type, spacing and sample project
 COMMAND PALETTE (the heart of the app; give it the most care)
 One floating panel near the top centre, about 640px wide. Show each as its own frame:
 1. Just opened: recent files and frequent actions, before anything is typed.
-2. Finding a file: "prsvc" matching app/services/pricing.py, with matched letters highlighted, and the path and Git status shown.
+2. Finding a file: "prsvc" matching api/app/services/pricing.py, and "ordtab" matching web/src/components/OrderTable.tsx, with matched letters highlighted, and the path and Git status shown.
 3. Running a command: each row has an icon, name, category and its current shortcut on the right. Make Ctrl and Cmd versions.
 4. Prefix modes with visible hints: files, > commands, @ symbols in this file, # symbols in the project, : go to line, ? ask an agent.
 5. A command that needs more input, such as "Rename branch", stepping forward inside the same panel with a way back.
@@ -132,7 +140,7 @@ Also design the import report: what came over, what changed, what could not.
 COMPONENT MANAGER
 - Browse, installed and updates views, with search and filters.
 - Component page: description, publisher, size, memory used, permissions requested, settings and versions.
-- A programming language shown as a bundle whose parts can be switched separately: file mapping, highlighting, indexer, code intelligence, linting, environment, debugger, tests.
+- A programming language shown as a bundle whose parts can be switched separately: file mapping, highlighting, indexer, code intelligence, linting, environment, debugger, tests. Show Python and JavaScript/TypeScript side by side, because their parts differ, plus a rarely used language with only a few parts available.
 - Index depth choice: off, open files, project, project and dependencies, with the disk and memory cost of each.
 - Display language packs as their own section.
 - States: not installed, downloading, installed, update ready, disabled, failed, offline.
@@ -169,10 +177,11 @@ GIT
 
 DEBUGGING
 - Paused at a breakpoint: highlighted line, values shown inline, variables tree, call stack, watches, breakpoints list, debug toolbar and console.
-- Run configuration editor.
+- The same view for a JavaScript app running in a browser, and one debug session covering the Python service and the web app together.
+- Run configuration editor, with a Python, a Node and a Rust example.
 
 TESTS
-- Test tree with passed, failed, skipped and running; a failure with expected against actual; run icons beside the code.
+- Test tree grouping pytest, Vitest and cargo test results in one place, with passed, failed, skipped and running; a failure with expected against actual; run icons beside the code.
 
 TERMINAL
 - Several terminals with tabs and splits, a clickable error path, and a running task.
