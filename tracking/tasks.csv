@@ -36,3 +36,5 @@ T-034,M1,"Test combined approach on Windows, macOS, Wayland, high-density screen
 T-035,M1,"Translation keys for all text, with a fake-language check",todo,D-042,L-15
 T-036,M1,Panel description format for components,todo,D-041,
 T-037,M4,First display language packs and mirrored layout,todo,D-042,Z-03
+T-038,M0,Owner creates the design prototype from docs/DESIGN_PROMPT.md,todo,D-040 D-041,Handoff files listed in Prompt 7
+T-039,M1,Turn the design handoff into Slint panels and theme tokens,todo,D-040,Needs T-038
