@@ -1,0 +1,13 @@
+[package]
+name = "remote-typing"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+libc = "0.2"
+postcard = { version = "1", features = ["use-std"] }
+ropey = "1.6"
+serde = { version = "1", features = ["derive"] }
+
+[workspace]
