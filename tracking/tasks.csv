@@ -1,11 +1,11 @@
 id,milestone,task,status,decisions,notes
 T-001,M0,"Confirm focus, working name and licence",todo,D-019 D-020 D-021,Owner decision
-T-002,M0,Create private GitHub repository and push this project,todo,D-023,Owner approval needed
+T-002,M0,Create private GitHub repository and push this project,doing,D-023,Repository form offered; waiting for the owner to create it
 T-003,M0,"Check domains, GitHub names and trademark registers",todo,D-021,Not reachable from the cloud session
 T-004,M0,"Pin Rust toolchain and set up builds for Linux, Windows and macOS",todo,D-001,
 T-005,M0,Create T0 imitation: memory and CPU limited container,todo,D-018,
-T-006,M0,"Slint experiment: open, scroll and edit 100 MB file on CPU",todo,D-004 D-005,Record R-01 R-02 R-03 M-01
-T-007,M0,Own-layer experiment with the same test,todo,D-004 D-005,Record R-01 R-02 R-03 M-01
+T-006,M0,"Slint experiment: open, scroll and edit 100 MB file on CPU",doing,D-004 D-005,First run done on feature/m0-ui-toolkit; repeat with T0 limits
+T-007,M0,Own-layer experiment with the same test,doing,D-004 D-005,First run done on feature/m0-ui-toolkit; repeat with T0 limits
 T-008,M0,"Test input methods, screen reader, mixed scripts and scaling in both",todo,D-005,
 T-009,M0,Protocol experiment: numbered edits over SSH at 200 ms delay,todo,D-002 D-003 D-007,
 T-010,M0,Write comparison and decide toolkit,todo,D-005,Ends M0
@@ -22,3 +22,13 @@ T-020,M3,"Remote agent: upload, version match, reconnect and port forwarding",to
 T-021,M4,"Debugging, tests, environments, Git and refactoring",todo,D-020,
 T-022,M4,Validate T0 on a real low-end machine,todo,D-017 D-018,Needs hardware
 T-023,M5,"Accessibility review, stable interfaces, signed updates and docs",todo,,
+T-024,M0,Test Slint panels around our own text surface in one window,todo,D-005,Slint alone drew the cursor out of line with text
+T-025,M0,Measure PyCharm and Zed with the same project,todo,D-034,PyCharm download blocked in the cloud session; Zed needs a GPU driver
+T-026,M1,"Cursor motion, soft blink, scrolling and motion settings",todo,D-025 D-026,A-01 to A-04
+T-027,M1,Engine command line with JSON output for scripts and agents,todo,D-028,
+T-028,M2,Import assistant: VS Code family and JetBrains first,todo,D-031,I-03
+T-029,M2,Installers and uninstallers with clean-machine tests on three systems,todo,D-032 D-033,I-01 and I-02
+T-030,M3,"Agent panel (ACP) with review, checkpoints and permissions",todo,D-028 D-029,G-01 and G-02
+T-031,M3,MCP server exposing IDE features,todo,D-028,
+T-032,M4,Inline completion and local model setup,todo,D-030,
+T-033,M4,"Remaining importers: Vim, Sublime Text, Zed, Visual Studio, Eclipse",todo,D-031,

@@ -6,19 +6,20 @@ Working name: **Codefinch**. Written 2026-12-28. Identifiers like D-004 refer to
 
 Build a Rust IDE as a small core plus downloadable components. The user picks a mode (Lite, Python, Remote and so on) during onboarding, and only that mode's components are installed. The interface and the engine are always separate, so remote work uses the same path as local work instead of being added later.
 
-Five conclusions shape everything else:
+Six conclusions shape everything else:
 
 1. **The core can be small; language intelligence is the memory problem.** In our test, the Python language servers ranged from 66 MB to 432 MB on the same project (section 3). Which server a mode picks matters more than any optimisation in our own code.
 2. **500 MB is realistic for Lite and Remote modes, and for local Python with a lean server.** It is not realistic for every language running locally. On such machines, heavy projects belong on a remote host.
 3. **The interface must work without a GPU.** An old Pentium often has no usable modern graphics driver. Zed requires Vulkan on Linux and DirectX 11 on Windows, so this is a real gap to fill.
 4. **Matching PyCharm across the board is not a sensible first goal.** Start with excellent Python plus excellent remote, then widen through components.
-5. **The largest technical unknown is the UI toolkit.** Milestone M0 settles it with measurements before product code is written.
+5. **The small footprint looks achievable.** Two bare editor prototypes held a 100 MB file in 19–25 MB of memory. VS Code used 893 MB with one ordinary file open (section 3).
+6. **Agents are first-class users.** Any AI agent, cloud or local, can use the IDE's own code intelligence through open protocols, and none is required.
 
 ## 2. Who it is for, and what it competes with
 
 **First user:** a developer on a modest laptop, writing Python, whose heavier work runs on a server reached by SSH.
 
-**Position:** *The full IDE for the machine you actually have.*
+**Position:** *The full IDE for the machine you actually have, and for the agents working beside you.*
 
 | Product | Relevant fact | What it means for us |
 |---|---|---|
@@ -30,7 +31,7 @@ Five conclusions shape everything else:
 | Lapce | Rust, remote-first design; user reports of rough edges | Closest architecture. Study its proxy design and its stability problems |
 | ecode | C++, native and lightweight, with LSP, debugger, Git and terminal | Shows small native editors are feasible, and that light weight alone does not win users |
 
-**Not in the first releases:** real-time collaboration, a built-in AI assistant, running VS Code extensions, mobile, and 32-bit CPUs. AI can arrive later as an ordinary component, never as part of the core.
+**Not in the first releases:** real-time collaboration, our own AI model or assistant, running VS Code extensions, mobile, and 32-bit CPUs. AI support arrives as components, never as part of the core (section 11).
 
 ## 3. Can it fit in 500 MB?
 
@@ -46,6 +47,36 @@ Measured on 2026-12-28 on a 4-core Linux container, using Django (about 534,000 
 
 **Limits of this test:** one run, one project, one file, default settings. Servers do different amounts of background indexing, so this shows idle cost after opening a project, not general quality. Usage will grow as more files open. Repeat it with `tools/lsp_memory.py`.
 
+### Compared with rivals
+
+| Editor | Memory | Download | Installed |
+|---|---:|---:|---:|
+| VS Code 1.151.1, Django open, one file, no extensions, AI features off | 893 MB after 42 s | 263 MB | 965 MB |
+| Zed 1.33.0 | Not measured; needs a GPU driver | 99 MB | Not measured |
+| PyCharm | Not measured; its download site is blocked here | — | — |
+
+VS Code ran on a virtual display without a GPU, which can raise its memory use, so expect a lower figure on a normal desktop. Our rule is to use **no more than a quarter of VS Code's idle memory in the same test** (D-034), and to publish the test so others can repeat it.
+
+### First M0 results
+
+The same bare editor surface was built twice (code on `feature/m0-ui-toolkit`). Each opened a 100 MB, 2.7-million-line file at 1366×768, drawing on the CPU.
+
+| | Own thin layer | Slint |
+|---|---:|---:|
+| Start, with the file open | 54 ms | 50 ms* |
+| Memory after scrolling | 25 MB | 19 MB |
+| CPU time per key press | 0.27 ms | 0.52 ms |
+| CPU time per scroll step | 1.18 ms | 2.52 ms |
+| CPU use with soft blinking cursor | 0.46% | 0.92% |
+| CPU use with still cursor | 0.01% | 0.02% |
+| Program size | 5.3 MB | 16.2 MB |
+
+\*Slint's time stops when its event loop starts, slightly before the first drawing, so the two are not directly comparable.
+
+These prototypes have no menus, highlighting, language support or real editing, and ran once on a modern cloud CPU. They show that the base cost is low, not that the finished IDE will be this small. An old Pentium will be several times slower.
+
+### What a 500 MB machine means
+
 "500 MB machine" has to include the operating system. We assume a light 64-bit Linux desktop that leaves roughly 250–300 MB free. Windows 10 and 11 need more than 500 MB themselves, so the smallest tier is Linux only.
 
 | Tier | Machine | What we promise | Our memory limit |
@@ -54,7 +85,7 @@ Measured on 2026-12-28 on a 4-core Linux container, using Django (about 534,000 
 | T1 | 4 GB RAM, 2–4 cores | Any single-language mode locally | 250 MB, excluding language servers |
 | T2 | 16 GB or more | Full mode, several languages, deep indexing | No fixed limit; caches grow with free memory |
 
-These limits are targets, not results. M0 tests whether 120 MB is achievable. The minimum CPU is baseline x86-64 (no AVX), with faster code paths chosen at run time.
+These limits are targets for the real product. The minimum CPU is baseline x86-64 (no AVX), with faster code paths chosen at run time.
 
 ## 4. Architecture
 
@@ -76,14 +107,16 @@ These limits are targets, not results. M0 tests whether 120 MB is achievable. Th
 
 **Typing never waits for the engine (D-003).** The interface holds the open text and draws keystrokes immediately, then sends numbered edits to the engine. Results based on an old edit number are adjusted or dropped.
 
-**CPU drawing first, GPU optional (D-004).** Only changed regions are redrawn. GPU drawing switches on when a suitable driver is present.
+**CPU drawing first, GPU optional (D-004, D-027).** Only changed regions are redrawn, and only visible lines are drawn, so file length does not matter. On capable machines the same glyph cache feeds a GPU path for 120 Hz displays.
 
-**UI toolkit is open (D-005).** Two candidates go head to head in M0:
+**UI toolkit: leaning towards a combination (D-005, still open).** Use Slint for panels, menus, settings and dialogs, and our own drawing for the editor text.
 
-- **Slint:** has a documented CPU renderer with partial redraw, and better reported accessibility and input-method support than most Rust toolkits. Risks: licence terms (GPLv3, royalty-free or paid) and whether a custom code-editor surface fits well.
-- **Own thin layer** from existing crates (winit, softbuffer, a CPU rasteriser, parley or cosmic-text, taffy, AccessKit): full control and likely the smallest. Risk: months of extra widget work.
+- Both passed the speed and memory limits easily, so features now decide it.
+- Slint saves months of work on ordinary controls, and reports better accessibility and input-method support than most Rust toolkits.
+- Slint alone is a poor fit for the text itself. In the test its cursor drifted out of line with the characters, because its text element rounds widths and we found no way to ask where each character sits. An editor needs that for selections, cursors and inline hints.
+- Our own text surface was about twice as fast per key press and scroll step.
 
-GPUI and Floem are not in the first round: GPUI is built around the GPU, and Floem had reported input-method and accessibility gaps. Slint is the favourite unless it misses the limits, because it saves the most work.
+Before deciding, M0 must still show the two working in one window, test input methods and screen readers, repeat the runs under T0 limits, and confirm Slint's licence terms. GPUI and Floem were left out of this round (D-006).
 
 **Consequences of having no webview.** Markdown preview must be drawn natively. Notebook outputs that are HTML or JavaScript (Plotly, widgets) cannot display inside the IDE; they will show a static image where one exists, or open in the browser. This is the biggest visible cost of the no-webview rule.
 
@@ -138,6 +171,7 @@ A mode is a small text file: a description, a component list, and default settin
 | Web | HTML, CSS, JavaScript and TypeScript, with formatting and debugging. | T1 |
 | Systems | Rust, Go, C and C++, with build tasks and native debugging. | T1 |
 | Data | Python plus notebooks, table viewing and database connections. | T1 |
+| Agent | Work alongside AI coding agents, with review, permissions and parallel tasks. | T1, or T0 when agents run on a remote host |
 | Full | Every first-party component. | T2 |
 | Custom | Start from the bare core and choose everything yourself. | T0 |
 
@@ -145,11 +179,13 @@ The exact contents are in `tracking/components.csv`. The host agent used on remo
 
 **Onboarding, one short pass:**
 
-1. **Check the machine** (memory, cores, graphics) locally. Nothing is sent anywhere.
-2. **Choose a mode.** One is recommended with a reason, such as "This machine has 1 GB of memory, so we suggest Lite or Remote." Each card shows its description, contents, download size and expected memory.
-3. **Adjust components.** Tick or untick; totals update as you go.
-4. **Pick a look and keys.** Live theme preview; VS Code, JetBrains or Vim keys; optional settings import.
-5. **Start working** while downloads continue. The editor is usable straight away.
+1. **Check the machine** locally: memory, cores, graphics, and which other editors are installed. Nothing is sent anywhere.
+2. **Bring your setup** from another editor, or start fresh (section 12).
+3. **Choose a mode.** One is recommended with a reason, such as "This machine has 1 GB of memory, so we suggest Lite or Remote." Each card shows its description, contents, download size and expected memory.
+4. **Adjust components.** Tick or untick; totals update as you go.
+5. **Pick a look and keys.** Live theme and cursor preview; keep your old shortcuts or use ours.
+6. **AI, if you want it.** Choose a cloud agent, a local model, or none. The default is none.
+7. **Start working** while downloads continue. The editor is usable straight away.
 
 "Skip" gives Lite. Later, opening a file the IDE cannot fully support shows one quiet offer to add that language. Modes can be switched without reinstalling, set per project, exported, and shared with a team. Switching mode turns components off but never deletes them without asking.
 
@@ -159,7 +195,7 @@ The exact contents are in `tracking/components.csv`. The host agent used on remo
 
 **Order, with later layers winning:** defaults → mode → user → this machine → remote host → project → folder → language. Any setting can show its value at each layer and which one won.
 
-**Scope:** editor, appearance, keys, languages, indexing, performance, remote hosts, terminal, Git, debugging, tests, tasks, privacy and updates, and components.
+**Scope:** editor, appearance, keys, languages, indexing, performance, remote hosts, terminal, Git, debugging, tests, tasks, cursor and motion, sound, AI and agents, privacy and updates, and components.
 
 **Performance settings:** `Auto`, `Saver`, `Balanced` and `Maximum` presets, each expanding to individual controls such as memory ceiling, indexing threads, animation and drawing method.
 
@@ -220,33 +256,124 @@ A theme is data, never code, so it is safe to share and quick to load.
 
 Motion turns off under `Saver`, on battery if chosen, when the system asks for reduced motion, or when drawing misses its time limit. Accessible light, dark and high-contrast themes ship first.
 
-## 11. Milestones
+## 11. AI agents
 
-Each milestone ends on evidence, not a date. Calendar estimates need your weekly hours and whether others will contribute (section 14).
+Two open protocols cover both directions (D-028), so no vendor is built in:
+
+- **Agents inside the IDE:** the Agent Client Protocol (ACP), created by Zed and also adopted by JetBrains. Any agent that supports it can run in our agent panel. Agents without it still work in the terminal.
+- **The IDE as a tool for agents:** an MCP server offering symbol search, references, diagnostics, renames, tests, debugging and Git. Agents can then ask precise questions instead of reading whole files. It works for agents running outside the IDE too.
+
+**Cloud and local models are equal choices.** Cloud agents use the user's own account. Local models run through Ollama, LM Studio or llama.cpp, which offer a compatible interface (D-030). The IDE finds a running server and suggests only models that fit the free memory. A 500 MB machine cannot run a useful coding model, so there the model runs on the remote host.
+
+**Working with agents safely:**
+
+- **Permissions** per project for reading, editing, running commands and network access. The strictest useful setting is the default.
+- **Separate working copies**, so several agents can work in parallel without touching the user's files.
+- **Checkpoints** before each agent step, with one-click undo.
+- **Review queue** to accept or reject changes by file or block, with test results beside them.
+- **Activity log** of commands, file changes and, when the provider reports it, cost.
+- **Secrets** such as `.env` files are withheld unless allowed.
+
+**Built for agents as well as people:** every IDE action has a command-line form with structured output, and the engine runs without a window. On a remote host, agents keep working after the laptop closes. Agents run at lower priority, so they never slow down typing.
+
+**Privacy:** everything is off until a provider is chosen (D-029). A single offline switch blocks all cloud AI.
+
+## 12. Moving from another IDE
+
+At first run, and later from the menu, the IDE looks for other editors and shows what it can bring over (D-031). Reading is one-way; the old setup is never changed.
+
+| Order | Editors |
+|---|---|
+| First (M2) | VS Code, VSCodium, Cursor, Windsurf; PyCharm, IntelliJ IDEA and other JetBrains IDEs |
+| Next (M4) | Vim and Neovim, Sublime Text, Zed, Visual Studio, Eclipse; Emacs shortcuts |
+
+**What comes over:** shortcuts including personal changes, matching settings, theme and fonts, snippets, recent projects, and run configurations where they translate. Installed extensions become suggestions for matching components.
+
+**Shortcuts:**
+
+- Presets for VS Code, JetBrains, Vim, Sublime Text, Emacs and Visual Studio, plus our own Codefinch layout.
+- Any preset can be the base, with personal changes on top. Presets adapt to Ctrl or ⌘.
+- Conflicts are listed with a choice, including those with system shortcuts.
+- "What was this in PyCharm?" search finds a command by its old name or shortcut.
+- If someone keeps pressing a shortcut from their old editor that does nothing here, the IDE offers once to add it. This is tracked only on the machine and can be turned off.
+
+A report after import lists what was brought over, what changed and what could not be. Saved passwords and tokens are never read.
+
+## 13. Look and feel
+
+All 29 details, with defaults, low-end behaviour and milestone, are in `tracking/experience.csv`. They include every point from the notes supplied on 2026-12-28.
+
+**Cursor:** soft eased blink, solid the instant a key is pressed; a glide with no bounce that changes course mid-flight; an optional stretch on long jumps; and bar, block, underline or outline shapes with configurable width, colour, glow and speed. Each part can be set separately, turned off, or set by a theme.
+
+**Rules:**
+
+1. Typing always wins. A key press moves any running animation straight to its final state.
+2. No motion lasts over 150 ms, apart from the blink (D-025).
+3. Nothing moves when nothing is happening. The cursor turns solid after 10 seconds without input, so an idle window uses almost no power (D-026).
+4. One switch turns off all motion, and the system's reduced-motion setting is respected.
+5. The IDE never interrupts typing with a dialog.
+
+**Where we changed the supplied advice:**
+
+| Advice | What we do | Why |
+|---|---|---|
+| Draw text only through a custom GPU shader | GPU where available, CPU otherwise | GPU-only would exclude the low-end machines this is for |
+| 8–10 ms from key press to screen | 8 ms target to finished drawing at 120 Hz, 16 ms on T0 | The display adds its own delay, which we cannot control. A 60 Hz screen alone refreshes every 16.7 ms |
+| Backdrop blur and translucency | Only with a GPU and system support | Costly to draw on a CPU |
+| Lock-free ring buffers between threads | Ordinary channels first; change if measurements call for it | Simpler, with the same goal of never blocking typing |
+| Ligatures | Supported, off by default | Many developers dislike them |
+
+## 14. Installing and removing
+
+**Install:** no admin rights by default, small core first, components after. File associations, the PATH command and "Open with" entries are each optional.
+
+| System | Formats | System-specific work |
+|---|---|---|
+| Windows 10 and 11 | Per-user installer, winget, portable zip | Code signing to avoid security warnings, x64 and ARM64, silent install |
+| macOS | Disk image, Homebrew | Signing and Apple notarisation, Intel and Apple silicon |
+| Linux | Archive, `.deb`, `.rpm`, AppImage | X11 and Wayland; packages must declare needed libraries (our test failed at first without `libxkbcommon-x11`) |
+
+Flatpak comes later, because its sandbox makes it harder to reach compilers and SSH.
+
+**Removal:** the IDE records every file and system change it makes (D-032), so removal can be complete.
+
+1. Show what exists and its size: program, components, indexes and caches, settings, and agents on remote hosts.
+2. Choose what goes. Program and caches are ticked; settings are kept unless ticked.
+3. Offer to export settings as a file.
+4. Offer to remove remote agents from hosts that can be reached, and list the rest.
+5. Restore previous file associations and remove the PATH entry.
+
+There are no surveys or delays. Projects are never touched. The same choices exist on the command line for managed computers.
+
+**Testing:** every build is installed, launched, updated and removed on clean Windows, macOS and Linux machines, comparing the system before and after. Hosted Mac build machines cover this without owning a Mac. Trackpad feel, display sharpness and animation still need a person with a Mac before Beta. Signing on macOS needs a paid Apple developer membership, and Windows signing needs a certificate, so both are costs to plan for before public releases.
+
+## 15. Milestones
+
+Each milestone ends on evidence, not a date. Calendar estimates need your weekly hours and whether others will contribute (section 19).
 
 | Milestone | Delivers | Done when |
 |---|---|---|
-| **M0 Prove it** | Two UI toolkit experiments and a protocol experiment | One toolkit opens a 100 MB file, scrolls and types within limits, without a GPU, under 120 MB; D-005 is decided |
-| **M1 Editor** | Core editor, settings, keymaps, themes, search, terminal, budget checks | We can edit this project in it all day without losing data |
-| **M2 Components** | Component manager, language parts, modes, onboarding, LSP | A new user goes from download to a working Python setup without reading documentation |
-| **M3 Remote (Alpha)** | SSH agent, reconnection, remote terminals and languages | A full working day on a remote host, including dropped connections |
-| **M4 Python IDE (Beta)** | Debugging, tests, environments, Git, refactoring; Windows and macOS | Outside testers can use it as their main Python IDE; T0 confirmed on real hardware |
+| **M0 Prove it** | Two UI toolkit experiments and a protocol experiment | The chosen toolkit passes under T0 limits with input methods and a screen reader; D-005 is decided. *First speed and memory runs are done* |
+| **M1 Editor** | Core editor, cursor and motion, command-line engine, settings, keymaps, themes, search, terminal, budget checks | We can edit this project in it all day without losing data |
+| **M2 Components** | Component manager, language parts, modes, onboarding, LSP, import from VS Code and JetBrains, install and removal on three systems | A new user goes from download to a working Python setup without reading documentation |
+| **M3 Remote and agents (Alpha)** | SSH agent, reconnection, remote terminals and languages; agent panel and MCP server | A full working day on a remote host, including dropped connections; an AI agent completes and tests a change there, reviewed in the IDE |
+| **M4 Python IDE (Beta)** | Debugging, tests, environments, Git, refactoring; inline completion, local models, GPU drawing; Windows and macOS polish | Outside testers can use it as their main Python IDE; T0 confirmed on real hardware |
 | **M5 1.0** | Accessibility, stable component interface, signed updates, documentation | No known data-loss bugs; all hard limits met on every platform |
 | **After 1.0** | Web, Systems and Data modes, notebooks, component registry, WSL and containers | Ordered by user demand |
 
 Linux comes first through M3, with Windows and macOS built automatically from M1 so portability problems appear early.
 
-**Smallest version worth showing people:** M3. A tiny native editor with solid SSH remote work is already useful and distinctive.
+**Smallest version worth showing people:** M3. A tiny native editor with solid SSH remote work and safe agent support is already useful and distinctive.
 
-## 12. Releases
+## 16. Releases
 
 - **Channels:** Nightly (automatic), Preview (every few weeks), Stable. One yearly long-term release only after 1.0 and only if users ask.
 - **Versions:** semantic versioning, `0.x` until M5. The remote protocol and component interface have their own version numbers.
 - **Compatibility:** the IDE always installs the matching agent on hosts. After 1.0, components keep working for at least one major version.
-- **Packages:** plain archive first, then AppImage, `.deb`, Windows installer and macOS disk image. Updates are signed and can be rolled back.
+- **Packages:** see section 14. Updates are signed and can be rolled back.
 - **No paid or cut-down builds planned.** Modes cover differing needs.
 
-## 13. Name
+## 17. Name
 
 Names are protected by *trademark*, not copyright, and no name is immune. What you need is a name nobody else is using for software, that you could register yourself. Distinctive invented words are also easier to rank in search.
 
@@ -263,33 +390,50 @@ Names are protected by *trademark*, not copyright, and no name is immune. What y
 
 **Not yet checked:** web domains, GitHub account names, app stores, and official trademark registers (USPTO, EUIPO, India and WIPO). Check these before any public use, with a trademark professional before spending on branding. Until then the name lives in one place in the code, so changing it stays cheap.
 
-**Search visibility:** use one consistent line, "Codefinch: a lightweight native IDE", and publish pages for what people really search for, such as "lightweight PyCharm alternative", "IDE for low RAM" and "remote Python IDE over SSH", backed by repeatable benchmarks.
+**Search visibility:** use one consistent line, "Codefinch: a lightweight native IDE", and publish pages for what people really search for, such as "lightweight PyCharm alternative", "IDE for low RAM", "IDE for local AI agents" and "remote Python IDE over SSH", backed by repeatable benchmarks.
 
-## 14. Risks
+## 18. Risks
 
 | Risk | Why it matters | Response |
 |---|---|---|
 | Scope | IDEs of this breadth are built by large funded teams | Python and remote first; milestone gates; everything else is a component |
 | UI toolkit cannot do it | Forces a rewrite later | M0 decides before product code |
 | Text input, fonts, screen readers | Often neglected in native toolkits, and essential for many users | Part of the M0 test, not left until the end |
+| Requirements keep growing | Agents, import, motion and installers were all added in planning; each delays the first usable version | New ideas go into the trackers with a milestone; M1 stays limited to the editor itself |
+| AI agents cause damage or leak code | They can edit files and run commands | Permissions, separate copies, checkpoints, and off by default |
 | Language servers exceed small machines | We do not control their memory | Lean defaults, memory ceilings, remote hosting |
 | Too many small components | Confusing choices and many combinations to test | Modes hide the detail; only modes are fully tested as sets |
 | Malicious components | Developer machines are valuable targets | Signing, sandboxing, permissions, project trust |
 | Few extensions at first | People stay with VS Code | LSP and DAP reuse, theme and keymap import, strong first-party set |
 | Ownership | Some employment contracts claim side projects, even on personal equipment | Read your contract before publishing |
 
-## 15. Decisions needed from you
+## 19. Decisions needed from you
 
 1. **Focus:** is Python plus remote right for the first release? *Recommended: yes.*
 2. **Name:** go with Codefinch as the working name? *Recommended: yes, pending the legal checks.*
 3. **Licence and money:** open source, and will you want to charge for something? *Recommended: Apache-2.0, keeping the option of paid team services.* Slint's terms must be checked against this choice.
 4. **People and time:** solo or with contributors, and how many hours a week? This decides whether calendar dates are possible.
 
-M0 can start without the answers to 3 and 4.
+5. **Mac access:** do you know anyone with a Mac who could try Beta builds?
 
-## 16. Moving between machines
+M0 is already under way; it does not depend on these answers.
 
-Everything is plain Markdown, CSV and Git, with no dependence on this cloud session. Once the project is in a private GitHub repository, moving to a personal laptop is a `git clone`. Build tools will be pinned in the repository in M0, so each machine gets the same versions.
+## 20. Repository and moving between machines
+
+One private GitHub repository, with work split by branch prefix (D-035):
+
+| Prefix | Holds |
+|---|---|
+| `main` | Reviewed code only |
+| `docs/` | This plan and the trackers, on `docs/plan`. Never merged into `main` |
+| `feature/` | New work |
+| `test/` | Tests and benchmarks |
+| `fix/` | Bug fixes |
+| `release/` | Release preparation |
+
+**Protection has two limits.** Branch protection controls who can *change* a branch, not who can *read* it: anyone with access to the repository can read every branch. It may also need a paid GitHub plan on private repositories. While you are the only member, nobody else can see anything. Before inviting anyone or going public, move `docs/` to its own private repository (D-036).
+
+To continue on another machine, clone the repository and check out `docs/plan`.
 
 ## Sources
 
@@ -297,6 +441,7 @@ Everything is plain Markdown, CSV and Git, with no dependence on this cloud sess
 - JetBrains: [remote host requirements](https://www.jetbrains.com/help/go/prerequisites.html.md), [the future of Fleet](https://blog.jetbrains.com/fleet/2025/12/the-future-of-fleet/), [unified PyCharm](https://blog.jetbrains.com/pycharm/2025/04/unified-pycharm/), [PyCharm features](https://jetbrains.com/PyCharm)
 - [Lapce releases](https://www.github.com/lapce/lapce/releases/latest), [ecode](https://github.com/SpartanJ/ecode)
 - Microsoft: [Marketplace terms](https://www-0.nuget.org/policies/Terms), [coverage of their effect on other editors](https://www.devclass.com/development/2025/04/08/vs-code-extension-marketplace-wars-cursor-users-hit-roadblocks/1629343)
+- Agent Client Protocol: [Zed](https://zed.dev/acp), [Thoughtworks Radar](https://www.thoughtworks.com/radar/platforms/agent-client-protocol-acp); local models: [Martin Fowler's site on local coding models](https://martinfowler.com/articles/exploring-gen-ai/local-models-for-coding-factors.html)
 - Slint: [backends and renderers](https://docs.slint.dev/latest/docs/slint/guide/backends-and-renderers/backends_and_renderers/); toolkit accessibility: [2025 survey of Rust GUI libraries](https://app.daily.dev/posts/a-2025-survey-of-rust-gui-libraries-gyvdgqpur) (a year old; M0 retests this)
 - Names: [Nimbra trademark](https://markinton.com/trademark/nimbra-75698640), [Nimbra email app](https://producthunt.com/products/nimbra), [CodeWright](https://www.wikipedia.org/wiki/CodeWright)
 

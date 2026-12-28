@@ -1,0 +1,30 @@
+id,area,item,behaviour,default,on_T0,milestone
+E-01,Typing,Soft blinking cursor,Eased fade; fully solid the moment a key is pressed; solid after 10 s idle,on,Soft blink at lower frame rate,M1
+E-02,Typing,Cursor glide,Critically damped spring: no bounce; retargets mid-flight,on,Off,M1
+E-03,Typing,Cursor stretch on long jumps,Slight smear along the direction of travel,off,Off,M1
+E-04,Typing,Cursor styles,"Bar, block, underline or outline; width, colour, glow, blink speed; separate style per mode or theme",bar,Same,M1
+E-05,Typing,Smooth scrolling and inertia,Sub-pixel; native trackpad momentum; also for jumps to results,on,Direct scrolling,M1
+E-06,Typing,Selections and brackets,"Rounded, low-opacity fills; soft active line",on,Square corners,M1
+E-07,Typing,Active indent guide,"Current scope brighter, with a short fade",on,No fade,M1
+E-08,Typing,Copy and paste flash,Brief highlight on affected text,on,On,M1
+E-09,Typing,Ligatures and type settings,"Font fallback, line height, ligatures per language",ligatures off,Same,M1
+E-10,Look,Panel transitions,Ease-out slide or fade in 100-150 ms; interruptible,on,Instant,M1
+E-11,Look,Scrollbars,"Thin, auto-hiding, wider on hover; always-visible option",on,Same without fade,M1
+E-12,Look,Minimap,"Search, Git and error marks; smooth drag",off in Lite; on elsewhere,Off,M2
+E-13,Look,Window frame and translucency,Own title bar; Mica or Acrylic on Windows; vibrancy on macOS; plain on Linux,on where supported,Off,M4
+E-14,Look,Meaning-based theme colours,Names such as surface.primary and syntax.keyword; contrast checked,always,Same,M1
+E-15,Look,Hairline borders and soft shadows,1 px dividers; shadows only on floating panels,on,Borders only,M1
+E-16,Look,Palette backdrop blur,Blur behind floating panels,on with GPU,Off,M4
+E-17,Navigation,Command palette and file finder,Incremental fuzzy matching; matched letters highlighted,always,Same,M1
+E-18,Navigation,Frequent and recent ranking,Most-used files and actions first; stored locally,on,Same,M1
+E-19,Navigation,Shortcut hints for key sequences,Small panel of next keys after a prefix such as Ctrl+K,on,No fade,M1
+E-20,Navigation,Shortcuts shown everywhere,Active shortcut in palette rows and tooltips; formatted per system,on,Same,M1
+E-21,Navigation,Breadcrumbs and sticky headers,Current class and function pinned while scrolling,on,Sticky off,M2
+E-22,Navigation,Quiet progress,Status-bar indicators; never interrupt typing with a dialog,always,No spinner animation,M1
+E-23,Navigation,Restore workspace,"Splits, tabs, cursor, scroll and terminals per project",on,Same,M1
+E-24,Sound,Optional sound cues,"Save, build, breakpoint; volume control",off,Off,post-1.0
+E-25,Engine,Glyph cache,"GPU atlas (Metal, Vulkan, DirectX) or CPU path; only visible lines drawn",automatic,CPU path,M1 CPU; M4 GPU
+E-26,Engine,Late input reading,Read input just before drawing each frame,always,Same,M1
+E-27,Engine,Changed-region redraw,"Only altered lines, gutter and minimap areas",always,Same,M1
+E-28,Engine,Background workers,"Highlighting, language servers and indexing never on the UI thread",always,Same; fewer threads,M1
+E-29,Access,Reduced motion and high contrast,Follow system settings; one switch turns off all motion,follows system,Same,M1
