@@ -1,4 +1,4 @@
-# Codefinch (working name)
+# Vynx
 
 A native, lightweight, modular IDE with first-class remote development and support for AI agents. No Electron, no webview, no JavaScript UI.
 
