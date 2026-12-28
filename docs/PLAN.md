@@ -108,7 +108,7 @@ These limits are targets for the real product. The minimum CPU is baseline x86-6
 
 **CPU drawing first, GPU optional (D-004, D-027).** Only changed regions are redrawn, and only visible lines are drawn, so file length does not matter. On capable machines the same glyph cache feeds a GPU path for 120 Hz displays.
 
-**UI toolkit: Slint for panels, our own drawing for editor text (D-040, recommended).** The combined prototype puts an invisible native text field under our drawing. It supplies typing, input methods and screen-reader access, while we draw every visible character.
+**UI toolkit: Slint for panels, our own drawing for editor text (D-040, accepted).** The combined prototype puts an invisible native text field under our drawing. It supplies typing, input methods and screen-reader access, while we draw every visible character.
 
 | Check | Result |
 |---|---|
@@ -123,6 +123,52 @@ What the test taught us:
 - **We must move the cursor ourselves.** Slint's field handles Home and End differently on right-to-left lines when it is hidden.
 - **Slint's own cursor blink cannot be switched off directly.** It kept repainting the editor and used 0.55% CPU when idle, over our limit. Shrinking the hidden field cut this to 0.17%, which meets the 0.5% limit but not the 0.1% target.
 - **Code lines need a fixed left-to-right base direction.** By default, a line starting with Arabic was reordered as right-to-left.
+
+#### How it compared with the alternatives
+
+Three toolkits drew the same window and ran the same test under T0 limits. Figures are the middle of three runs.
+
+| | **Slint + own text** | Qt 6 Widgets (C++) | Floem 0.3 |
+|---|---:|---:|---:|
+| CPU time per key press | 1.6 ms | **0.9 ms** | 4.2 ms |
+| CPU time per scroll step | 3.2 ms | **2.8 ms** | 4.0 ms |
+| Time between scroll steps (16 ms planned) | 16.4 ms | **16.0 ms** | 21.5 ms |
+| CPU use, soft blinking cursor | **1.7%** | 2.5% | 13% |
+| CPU use, still cursor | 0.18% | 0.05% | **0.03%** |
+| Memory after scrolling | **21 MB** | 27 MB | 32 MB, or 94 MB where graphics drivers are installed |
+| Size to ship | **19 MB** | 55 MB of libraries | 24 MB |
+| Korean input | Works | Not tested | Works |
+| Screen reader can read text and cursor | Yes | Not tested | No: the field was found, but not its text |
+| Licence | Free with credit, or GPL | LGPL | MIT |
+
+Scores from 1 to 5, weighted for this project. The measurements are facts; the scores and weights are our judgement.
+
+| Need | Weight | Slint | Qt | Floem |
+|---|---:|---:|---:|---:|
+| Low-end speed | 25 | 4 | 5 | 2 |
+| Memory | 15 | 5 | 4 | 4 |
+| Screen readers and input methods | 20 | 5 | 4 | 3 |
+| Rust, one small program | 15 | 5 | 1 | 5 |
+| Maturity on desktop | 10 | 3 | 5 | 2 |
+| Licence freedom | 10 | 3 | 3 | 5 |
+| Useful extras | 5 | 3 | 3 | 5 |
+| **Weighted score** | 100 | **4.25** | 3.75 | 3.40 |
+| With all needs equal | | **4.00** | 3.57 | 3.71 |
+| Ignoring the Rust requirement | | 4.12 | **4.24** | 3.12 |
+
+- **Slint wins for a Rust project.** Qt would win narrowly only if we wrote the interface in C++. Its speed lead is under a millisecond per key press.
+- **Floem is the one to watch.** It has an MIT licence, built-in translations, windowless testing and a way for AI agents to drive the app. It loses today because it repaints the whole window for each cursor blink and does not give text to screen readers. We look again if both change, or if Slint fails on Windows or macOS (T-034).
+
+Ruled out before testing, from their current code:
+
+| Toolkit | Reason |
+|---|---|
+| GPUI 0.3 | The released code and main branch have only GPU renderers; a CPU renderer has been proposed |
+| egui 0.38 | Its standard window layer needs a GPU driver |
+| Masonry and Xilem 0.5 | Its window layer draws through a GPU interface |
+| iced 0.14 | No screen-reader support in the released version |
+
+GTK, FLTK and others were not benchmarked.
 
 **Slint's free licence** asks for a visible Slint credit in the About screen or on the download page, and forbids exposing Slint's own interface to others. So components describe their panels through our own small format, never Slint directly (D-041). That also keeps us free to replace Slint later.
 
@@ -383,7 +429,7 @@ Each milestone ends on evidence, not a date. Calendar estimates need your weekly
 
 | Milestone | Delivers | Done when |
 |---|---|---|
-| **M0 Prove it** | Two UI toolkit experiments and a protocol experiment | The chosen toolkit passes under T0 limits with input methods and screen-reader access (*done*); the owner accepts D-040; the protocol experiment passes |
+| **M0 Prove it** | Two UI toolkit experiments and a protocol experiment | The chosen toolkit passes under T0 limits with input methods and screen-reader access (*done, D-040 accepted*); the protocol experiment passes |
 | **M1 Editor** | Core editor, cursor and motion, command-line engine, settings, keymaps, themes, search, terminal, budget checks | We can edit this project in it all day without losing data |
 | **M2 Components** | Component manager, language parts, modes, onboarding, LSP, import from VS Code and JetBrains, install and removal on three systems | A new user goes from download to a working Python setup without reading documentation |
 | **M3 Remote and agents (Alpha)** | SSH agent, reconnection, remote terminals and languages; agent panel and MCP server | A full working day on a remote host, including dropped connections; an AI agent completes and tests a change there, reviewed in the IDE |

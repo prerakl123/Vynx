@@ -8,7 +8,7 @@ T-006,M0,"Slint experiment: open, scroll and edit 100 MB file on CPU",done,D-004
 T-007,M0,Own-layer experiment with the same test,done,D-004 D-005,feature/m0-ui-toolkit at 60318c0ace
 T-008,M0,"Test input methods, screen reader, mixed scripts and scaling in both",done,D-005,Linux X11 only; scaling and a real screen reader still to test (T-034)
 T-009,M0,Protocol experiment: numbered edits over SSH at 200 ms delay,todo,D-002 D-003 D-007,
-T-010,M0,Write comparison and decide toolkit,done,D-040,Written in the plan; owner to accept D-040
+T-010,M0,Write comparison and decide toolkit,done,D-040,Three-way benchmark recorded in the plan; code at 308dfb0392
 T-011,M1,"Text buffer, undo and crash-safe recovery",todo,D-003,
 T-012,M1,Editor view with multiple cursors and splits,todo,D-005,
 T-013,M1,"Settings schema, layers, cache and settings screen",todo,D-014 D-015,L-01 to L-03 and L-14
@@ -38,3 +38,4 @@ T-036,M1,Panel description format for components,todo,D-041,
 T-037,M4,First display language packs and mirrored layout,todo,D-042,Z-03
 T-038,M0,Owner creates the design prototype from docs/DESIGN_PROMPT.md,todo,D-040 D-041,Handoff files listed in Prompt 7
 T-039,M1,Turn the design handoff into Slint panels and theme tokens,todo,D-040,Needs T-038
+T-040,M0,Benchmark Slint against Floem and Qt,done,D-040 D-043,feature/m0-ui-toolkit at 308dfb0392
