@@ -53,9 +53,9 @@ Measured on 2026-12-28 on a 4-core Linux container, using Django (about 534,000 
 |---|---:|---:|---:|
 | VS Code 1.151.1, Django open, one file, no extensions, AI features off | 893 MB after 42 s | 263 MB | 965 MB |
 | Zed 1.33.0 | Not measured; needs a GPU driver | 99 MB | Not measured |
-| PyCharm | Not measured; its download site is blocked here | — | — |
+| PyCharm 2026.3.1, stopped at its licence screen, no project open | 1,013 MB | 1,453 MB | 4,074 MB |
 
-VS Code ran on a virtual display without a GPU, which can raise its memory use, so expect a lower figure on a normal desktop. Our rule is to use **no more than a quarter of VS Code's idle memory in the same test** (D-034), and to publish the test so others can repeat it.
+The PyCharm memory figure is from first launch only, before accepting its licence, so it is not a like-for-like comparison with a project open. VS Code ran on a virtual display without a GPU, which can raise its memory use, so expect a lower figure on a normal desktop. Our rule is to use **no more than a quarter of VS Code's idle memory in the same test** (D-034), and to publish the test so others can repeat it.
 
 ### First M0 results
 
