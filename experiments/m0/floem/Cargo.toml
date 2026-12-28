@@ -1,0 +1,10 @@
+[package]
+name = "m0-floem"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+floem = { version = "0.3.0", default-features = false, features = ["accessibility", "vger"] }
+memmap2 = "0.9"
+memchr = "2"

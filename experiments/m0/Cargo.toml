@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["combined", "own-layer", "slint"]
+members = ["combined", "floem", "own-layer", "slint"]
 
 [profile.release]
 lto = "thin"
