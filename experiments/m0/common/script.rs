@@ -56,8 +56,8 @@ impl Meter {
         self.frames.sort_by(|a, b| a.total_cmp(b));
         let p95 = if self.frames.is_empty() { "n/a".into() }
             else { format!("{:.2}", self.frames[(self.frames.len() - 1) * 95 / 100]) };
-        println!("{phase:?}: cpu={:.2}% cpu_ms_per_step={:.2} draws={} draw_p95_ms={p95} pss={:.1}MB private_dirty={:.1}MB",
-            cpu / wall * 100.0, cpu / steps as f64, self.frames.len(), mem_mb("Pss:"), mem_mb("Private_Dirty:"));
+        println!("{phase:?}: cpu={:.2}% cpu_ms_per_step={:.2} step_every={:.1}ms(planned {}) draws={} draw_p95_ms={p95} pss={:.1}MB private_dirty={:.1}MB",
+            cpu / wall * 100.0, cpu / steps as f64, wall / steps as f64, phase.plan().1.as_millis(), self.frames.len(), mem_mb("Pss:"), mem_mb("Private_Dirty:"));
         *self = Self::start();
     }
 }

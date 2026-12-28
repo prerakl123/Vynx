@@ -2479,6 +2479,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "m0-combined"
+version = "0.0.0"
+dependencies = [
+ "cosmic-text",
+ "memchr",
+ "memmap2",
+ "slint",
+]
+
+[[package]]
 name = "m0-own-layer"
 version = "0.0.0"
 dependencies = [
@@ -3899,6 +3909,7 @@ dependencies = [
  "const-field-offset",
  "i-slint-backend-linuxkms",
  "i-slint-backend-selector",
+ "i-slint-backend-winit",
  "i-slint-common",
  "i-slint-core",
  "i-slint-core-macros",

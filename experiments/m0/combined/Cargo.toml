@@ -1,0 +1,11 @@
+[package]
+name = "m0-combined"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+slint = { version = "1.19.1", default-features = false, features = ["std", "compat-1-2", "backend-winit", "renderer-software", "accessibility", "unstable-winit-030"] }
+cosmic-text = "0.19"
+memmap2 = "0.9"
+memchr = "2"

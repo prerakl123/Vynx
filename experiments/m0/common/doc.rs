@@ -50,6 +50,12 @@ impl Doc {
         String::from_utf8_lossy(&rest[..end]).replace('\t', "    ")
     }
 
+    #[allow(dead_code)]
+    pub fn set_line(&mut self, line: usize, text: String) {
+        self.edits.insert(line, text);
+    }
+
+    #[allow(dead_code)]
     pub fn insert(&mut self, line: usize, col: usize, ch: char) {
         let mut s = self.line(line);
         let at = s.char_indices().nth(col).map_or(s.len(), |(i, _)| i);
