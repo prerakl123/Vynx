@@ -1,0 +1,344 @@
+//! Turns the workspace into rows of pixels, cursors and labels, touching only what
+//! changed.
+
+use super::{App, DIVIDER, DRAG_SCROLL, FRAME, Pane, Row, Travel};
+use crate::{
+    NAME,
+    paint::{Columns, Look},
+    strings::{Key, fill},
+    ui::{CursorUi, DividerUi, PaneUi, RowUi, Shell, TabUi},
+};
+use editor_text::Result;
+use editor_view::{
+    Rect,
+    motion::{Glide, blink, next_blink},
+};
+use slint::{ComponentHandle, Image, Model, ModelRc, Rgb8Pixel, SharedPixelBuffer, VecModel};
+use std::{
+    hash::{DefaultHasher, Hash, Hasher},
+    time::Instant,
+};
+
+fn hash(value: impl Hash) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
+}
+
+/// Changes only what differs, so that only that is drawn again.
+fn update<T: Clone + PartialEq + 'static>(model: &VecModel<T>, new: Vec<T>) {
+    while model.row_count() > new.len() {
+        model.remove(model.row_count() - 1);
+    }
+    for (n, item) in new.into_iter().enumerate() {
+        match model.row_data(n) {
+            Some(old) if old == item => {}
+            Some(_) => model.set_row_data(n, item),
+            None => model.push(item),
+        }
+    }
+}
+
+impl App {
+    /// Brings the whole window up to date. Only lines that changed are drawn.
+    pub fn refresh(&mut self, travel: Travel) {
+        let start = Instant::now();
+        let Some(ui) = self.ui.upgrade() else { return };
+        self.arrange(&ui);
+        for n in 0..self.panes.len() {
+            let result = self.draw_rows(n, travel);
+            self.check(result);
+        }
+        self.draw_cursors(&ui);
+        self.page_due = true;
+        self.sync_page_if_time(&ui);
+        self.draw_panels(&ui);
+        self.schedule(&ui);
+        if let Some(timings) = &mut self.timings {
+            timings.push(start.elapsed());
+        }
+    }
+
+    /// Only what moves by itself: scrolling, the cursor and its blinking.
+    pub(super) fn tick(&mut self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        if self.drag_outside() {
+            self.drag_on();
+            return self.refresh(Travel::Jump);
+        }
+        let now = self.now();
+        for n in 0..self.panes.len() {
+            if self.panes[n].top.position(now) != self.panes[n].drawn_top {
+                let result = self.draw_rows(n, Travel::Glide);
+                self.page_due = true;
+                self.check(result);
+            }
+        }
+        self.draw_cursors(&ui);
+        self.sync_page_if_time(&ui);
+        self.schedule(&ui);
+    }
+
+    /// Sets the blink and starts the timer for the next change, if there will be one.
+    pub(super) fn schedule(&mut self, ui: &Shell) {
+        let now = self.now();
+        let blinks = self.animate && self.window_active;
+        let idle = now.saturating_sub(self.last_input);
+        ui.set_blink(if blinks { blink(idle) } else { 1.0 });
+        let moving = self.panes.iter().any(|p| !p.finished(now));
+        let next = if moving {
+            Some(FRAME)
+        } else if self.drag_outside() {
+            Some(DRAG_SCROLL)
+        } else if blinks {
+            next_blink(idle)
+        } else {
+            None
+        };
+        let page = (self.page_due && self.compose.is_empty()).then(|| self.page_wait(now));
+        match next.into_iter().chain(page).min() {
+            Some(wait) => {
+                self.timer.set_interval(wait);
+                self.timer.restart();
+            }
+            None => self.timer.stop(),
+        }
+    }
+
+    pub(super) fn arrange(&mut self, ui: &Shell) {
+        let scale = ui.window().scale_factor();
+        if scale != self.scale {
+            self.scale = scale;
+            self.painter.set_scale(scale);
+            self.panes.iter_mut().for_each(|p| p.basis = 0);
+        }
+        let area = Rect { x: 0.0, y: 0.0, width: ui.get_area_width(), height: ui.get_area_height() };
+        let (rects, dividers) = self.work.layout().arrange(area, DIVIDER);
+        let line = self.painter.line as f32;
+        ui.set_row_height(line / scale);
+        ui.set_display_scale(scale);
+        let mut old = std::mem::take(&mut self.panes);
+        for (id, rect) in rects {
+            let Some((file, document, _)) = self.work.pane(id) else { continue };
+            let known = old.iter().position(|p| p.id == id).map(|n| old.swap_remove(n));
+            let mut pane = known.unwrap_or_else(|| Pane::new(id, file));
+            let digits = document.text().line_count().ilog10() + 1;
+            let numbers = ((digits.max(3) + 3) as f32 * self.painter.column).round();
+            let width = (rect.width * scale).max(0.0);
+            pane.rect = rect;
+            pane.columns = Columns { width: width as u32, text: numbers as i32, left: 0.0 };
+            let columns = (width - numbers) / self.painter.column;
+            self.work.resize(id, (rect.height * scale / line) as f64, columns as f64);
+            self.panes.push(pane);
+        }
+        let ui_dividers = dividers.iter().map(|d| DividerUi {
+            x: d.rect.x,
+            y: d.rect.y,
+            width: d.rect.width,
+            height: d.rect.height,
+            sideways: d.axis == editor_view::Axis::Right,
+        });
+        update(&self.models.dividers, ui_dividers.collect());
+        self.dividers = dividers;
+    }
+
+    /// Some scripts are drawn wider than the columns they count as. If the cursor is
+    /// still past the edge, goes the rest of the way.
+    pub(super) fn show_cursor(&mut self) {
+        let Some(pane) = self.panes.iter().find(|p| p.id == self.work.focus()) else { return };
+        let head = self.work.focused().2.main().head;
+        let Some((_, row)) = pane.row_of(head) else { return };
+        let Some(at) = row.line.clip.shown.to_shown(head) else { return };
+        let column = self.painter.column;
+        let past = row.line.cursor(at, pane.columns, column) + column - pane.columns.width as f32;
+        if past > 0.0 && pane.columns.width > 0 {
+            self.work.shift(pane.id, (past / column).ceil() as f64);
+            self.refresh(Travel::Jump);
+        }
+    }
+
+    pub(super) fn draw_rows(&mut self, n: usize, travel: Travel) -> Result<()> {
+        let now = self.now();
+        let pane = &mut self.panes[n];
+        let Some((file, document, view)) = self.work.pane(pane.id) else { return Ok(()) };
+        let text = document.text();
+        let focused = pane.id == self.work.focus();
+        if pane.file != file || pane.rows.is_empty() {
+            pane.file = file;
+            pane.top = Glide::still(view.top());
+        }
+        if travel == Travel::Jump || !self.animate {
+            pane.top = Glide::still(view.top());
+        } else if pane.top.target() != view.top() {
+            pane.top = pane.top.toward(view.top(), view.lines(), now);
+        }
+        pane.columns.left = view.left();
+        pane.drawn_top = pane.top.position(now);
+        let top = pane.drawn_top;
+        let lines = view.visible(text, top);
+        pane.move_rows(lines.start, lines.len());
+
+        let basis = hash((
+            file,
+            document.revision(),
+            view.left().to_bits(),
+            view.columns().to_bits(),
+            self.scale.to_bits(),
+        ));
+        let same = basis == pane.basis;
+        pane.basis = basis;
+        let main = view.main();
+        let compose = (focused && !self.compose.is_empty()).then_some(self.compose.as_str());
+        for (n, number) in lines.clone().enumerate() {
+            let old = pane.rows[n].take();
+            let composed_before = old.as_ref().is_some_and(|r| r.line.composing());
+            let mut row = match old {
+                Some(row) if same && compose.is_none() && !composed_before => row,
+                old => {
+                    let clip = view.clip(text, number)?;
+                    let here = (clip.line.start..=clip.line.end).contains(&main.head);
+                    let compose =
+                        compose.filter(|_| here).and_then(|c| Some((clip.shown.to_shown(main.head)?, c)));
+                    let key = hash((&clip.shown.text, clip.column, compose, self.scale.to_bits()));
+                    match old {
+                        Some(mut row) if row.text == key => {
+                            row.line.clip = clip;
+                            row
+                        }
+                        // The old image stays until the new one replaces it.
+                        _ => Row { line: self.painter.layout(clip, compose), text: key, look: 0 },
+                    }
+                }
+            };
+            let clip = &row.line.clip;
+            let mut look = Look::default();
+            for s in view.selections().iter().filter(|s| !s.is_empty()) {
+                if s.end() < clip.line.start || s.start() > clip.line.end {
+                    continue;
+                }
+                let covered = &clip.shown.source;
+                let shown = |p: usize| clip.shown.to_shown(p.clamp(covered.start, covered.end));
+                if let (Some(a), Some(b)) = (shown(s.start()), shown(s.end()))
+                    && a < b
+                {
+                    look.selected.push(a..b);
+                }
+                look.past_end |= s.end() > clip.line.end;
+            }
+            let here = (clip.line.start..=clip.line.end).contains(&main.head);
+            look.active = focused && main.is_empty() && here;
+            let c = pane.columns;
+            let key = hash((row.text, number, &look, c.width, c.text, c.left.to_bits()));
+            if row.look != key {
+                row.look = key;
+                let pixels = self.painter.row(&row.line, number + 1, &look, c);
+                let buffer = SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(
+                    &pixels.data,
+                    pixels.width,
+                    self.painter.line,
+                );
+                pane.images.set_row_data(n, RowUi { source: Image::from_rgb8(buffer), active: look.active });
+            }
+            pane.rows[n] = Some(row);
+        }
+
+        let hidden = (top - lines.start as f64) as f32 * self.painter.line as f32;
+        let ui = PaneUi {
+            x: pane.rect.x,
+            y: pane.rect.y,
+            width: pane.rect.width,
+            height: pane.rect.height,
+            offset: hidden.round() / self.scale,
+            rows: ModelRc::from(pane.images.clone()),
+        };
+        match self.models.panes.row_data(n) {
+            Some(old) if old == ui => {}
+            Some(_) => self.models.panes.set_row_data(n, ui),
+            None => self.models.panes.push(ui),
+        }
+
+        // Send the cursor on its way.
+        let target = pane.row_of(main.head).and_then(|(line, row)| {
+            let at = row.line.clip.shown.to_shown(main.head)?;
+            Some((row.line.cursor(at, pane.columns, self.painter.column) as f64, line as f64))
+        });
+        if let Some((x, line)) = target {
+            for (glide, to, reach) in
+                [(&mut pane.cursor.0, x, f64::MAX), (&mut pane.cursor.1, line, view.lines())]
+            {
+                if travel == Travel::Jump || !self.animate {
+                    *glide = Glide::still(to);
+                } else if glide.target() != to {
+                    *glide = glide.toward(to, reach, now);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn draw_cursors(&mut self, ui: &Shell) {
+        let now = self.now();
+        let (line, column) = (self.painter.line as f32, self.painter.column);
+        let mut cursors = Vec::new();
+        while self.models.panes.row_count() > self.panes.len() {
+            self.models.panes.remove(self.models.panes.row_count() - 1);
+        }
+        for pane in &self.panes {
+            let Some((_, _, view)) = self.work.pane(pane.id) else { continue };
+            let live = pane.id == self.work.focus();
+            let top = pane.top.position(now);
+            let main = view.main();
+            let mut place = |x: f32, y: f64, target: bool| {
+                let y = ((y - top) as f32 * line).round();
+                let (from, to) = (y.max(0.0), (y + line).min(pane.rect.height * self.scale));
+                let inside = x >= pane.columns.text as f32 - 1.0 && x < pane.columns.width as f32;
+                let (x, y) = (pane.rect.x + x.round() / self.scale, pane.rect.y + from / self.scale);
+                if target {
+                    ui.set_caret_x(x);
+                    ui.set_caret_y(y);
+                } else if inside && to > from {
+                    cursors.push(CursorUi { x, y, height: (to - from) / self.scale, live });
+                }
+            };
+            for s in view.selections() {
+                let Some((number, row)) = pane.row_of(s.head) else { continue };
+                let Some(at) = row.line.clip.shown.to_shown(s.head) else { continue };
+                let x = row.line.cursor(at, pane.columns, column);
+                if *s == main && live {
+                    place(pane.cursor.0.position(now) as f32, pane.cursor.1.position(now), false);
+                    // Input-method windows open where the cursor will be.
+                    place(x, number as f64, true);
+                } else {
+                    place(x, number as f64, false);
+                }
+            }
+        }
+        update(&self.models.cursors, cursors);
+    }
+
+    pub(super) fn draw_panels(&mut self, ui: &Shell) {
+        let shown = self.work.focused().0;
+        let tabs = self.work.files().map(|(id, document)| {
+            let title = self.title(id);
+            TabUi {
+                close_label: fill(Key::CloseTab, &[&title]).into(),
+                title: title.into(),
+                active: id == shown,
+                unsaved: document.has_unsaved_changes(),
+            }
+        });
+        update(&self.models.tabs, tabs.collect());
+        ui.set_window_title(format!("{} - {NAME}", self.title(shown)).into());
+        if let Ok((line, column)) = self.work.position() {
+            let mut position = fill(Key::Position, &[&(line + 1).to_string(), &(column + 1).to_string()]);
+            let count = self.work.focused().2.selections().len();
+            if count > 1 {
+                position = format!("{}   {position}", fill(Key::Cursors, &[&count.to_string()]));
+            }
+            ui.set_position(position.into());
+        }
+        // This matters more than any other message.
+        let problem = self.recovery.problem().map(|p| fill(Key::RecoveryBroken, &[&p]));
+        ui.set_status(problem.unwrap_or_else(|| self.status.clone()).into());
+    }
+}

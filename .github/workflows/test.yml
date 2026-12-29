@@ -19,6 +19,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+      # What the window library links to, and a font for the drawing tests.
+      - if: runner.os == 'Linux'
+        run: >
+          sudo apt-get update -q &&
+          sudo apt-get install -yq --no-install-recommends
+          libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-0 fonts-dejavu-core
       # rust-toolchain.toml picks the version; this downloads it.
       - run: rustup toolchain install
       - run: rustup component add clippy rustfmt
