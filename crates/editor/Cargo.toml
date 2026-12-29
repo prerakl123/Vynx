@@ -1,0 +1,15 @@
+[package]
+name = "editor-view"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Cursors, scrolling, splits and motion, without any drawing"
+
+[dependencies]
+editor-text = { path = "../text" }
+memchr = "2"
+unicode-segmentation = "1"
+unicode-width = "0.2"
+
+[dev-dependencies]
+tempfile = "3"

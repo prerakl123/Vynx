@@ -1,0 +1,43 @@
+# For people coming from Sublime Text. Read on top of the default preset, so only what
+# differs is here. Written from its publicly documented shortcuts.
+unbind = [
+  # ⌘G is the next match on a Mac.
+  { keys = "cmd+g" },
+  # Ctrl+B builds there; the side bar is Ctrl+K Ctrl+B.
+  { keys = "mod+b" },
+]
+
+bind = [
+  { keys = "mod+k mod+b", command = "view.side_panel" },
+  { keys = "ctrl+pagedown", command = "tab.next", when = "!mac" },
+  { keys = "ctrl+pageup", command = "tab.previous", when = "!mac" },
+  { keys = "cmd+alt+right", command = "tab.next", when = "mac" },
+  { keys = "cmd+alt+left", command = "tab.previous", when = "mac" },
+
+  { keys = "mod+]", command = "edit.indent", when = "editor" },
+  { keys = "mod+[", command = "edit.outdent", when = "editor" },
+  { keys = "ctrl+shift+up", command = "line.move_up", when = "editor && !mac" },
+  { keys = "ctrl+shift+down", command = "line.move_down", when = "editor && !mac" },
+  { keys = "ctrl+cmd+up", command = "line.move_up", when = "editor && mac" },
+  { keys = "ctrl+cmd+down", command = "line.move_down", when = "editor && mac" },
+  { keys = "ctrl+shift+up", command = "cursor.add_above", when = "editor && mac" },
+  { keys = "ctrl+shift+down", command = "cursor.add_below", when = "editor && mac" },
+
+  { keys = "cmd+alt+f", command = "search.replace", when = "mac" },
+  { keys = "cmd+g", command = "search.next", when = "mac" },
+  { keys = "cmd+shift+g", command = "search.previous", when = "mac" },
+  { keys = "ctrl+g", command = "go.line", when = "mac" },
+  { keys = "cmd+alt+c", command = "search.case", when = "search && mac" },
+  { keys = "cmd+alt+w", command = "search.word", when = "search && mac" },
+  { keys = "cmd+alt+r", command = "search.regex", when = "search && mac" },
+
+  { keys = "alt+shift+2", command = "view.split", when = "!mac" },
+  { keys = "alt+shift+8", command = "view.split_down", when = "!mac" },
+  { keys = "alt+shift+1", command = "view.close_pane", when = "!mac" },
+  { keys = "cmd+alt+2", command = "view.split", when = "mac" },
+
+  { keys = "alt+-", command = "go.back", when = "!mac" },
+  { keys = "alt+shift+-", command = "go.forward", when = "!mac" },
+  { keys = "ctrl+-", command = "go.back", when = "mac" },
+  { keys = "ctrl+shift+-", command = "go.forward", when = "mac" },
+]

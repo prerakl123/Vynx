@@ -1,0 +1,37 @@
+# For people coming from VS Code. Read on top of the default preset, so only what
+# differs is here. Written from its publicly documented shortcuts.
+unbind = [
+  # ⌘G is the next match on a Mac.
+  { keys = "cmd+g" },
+  # F1 shows all commands there.
+  { keys = "f1" },
+]
+
+bind = [
+  { keys = "f1", command = "palette.commands" },
+  { keys = "mod+f4", command = "tab.close", when = "!mac" },
+  { keys = "ctrl+pagedown", command = "tab.next", when = "!mac" },
+  { keys = "ctrl+pageup", command = "tab.previous", when = "!mac" },
+  { keys = "cmd+alt+right", command = "tab.next", when = "mac" },
+  { keys = "cmd+alt+left", command = "tab.previous", when = "mac" },
+
+  { keys = "mod+]", command = "edit.indent", when = "editor" },
+  { keys = "mod+[", command = "edit.outdent", when = "editor" },
+
+  # ⌘⌥F replaces on a Mac, and ⌘G goes to the next match; lines are reached with ⌃G.
+  { keys = "cmd+alt+f", command = "search.replace", when = "mac" },
+  { keys = "cmd+g", command = "search.next", when = "mac" },
+  { keys = "cmd+shift+g", command = "search.previous", when = "mac" },
+  { keys = "ctrl+g", command = "go.line", when = "mac" },
+  { keys = "cmd+alt+c", command = "search.case", when = "search && mac" },
+  { keys = "cmd+alt+w", command = "search.word", when = "search && mac" },
+  { keys = "cmd+alt+r", command = "search.regex", when = "search && mac" },
+  { keys = "mod+shift+1", command = "search.replace_one", when = "search" },
+
+  { keys = "mod+k mod+\\", command = "view.split_down" },
+  { keys = "mod+k mod+right", command = "view.next_pane" },
+  { keys = "mod+k mod+left", command = "view.previous_pane" },
+
+  { keys = "ctrl+-", command = "go.back", when = "mac" },
+  { keys = "ctrl+shift+-", command = "go.forward", when = "mac" },
+]

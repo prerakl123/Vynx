@@ -1,0 +1,18 @@
+id,instructions,reason
+R-03,88302574,first measurement
+text-type,26304760,first measurement
+text-recover,17644704,first measurement
+R-05,902947992,paths that cannot reach the list are no longer scored
+search-text,444591608,first measurement
+search-project,568312648,measured on the real disk instead of memory
+L-01,1777712,first measurement
+L-02,5649792,first measurement
+L-03,7040571,first measurement
+L-04,2423881,the largest preset on top of the default and 16 shortcuts that work in the terminal
+L-05,750258,16 colours for the terminal in every theme
+L-13,10650606,first measurement
+L-15,3629735,first measurement
+terminal-output,702268821,first measurement
+terminal-snapshot,57886554,first measurement
+engine-read,2584262,first measurement
+engine-edit,38288405,first measurement

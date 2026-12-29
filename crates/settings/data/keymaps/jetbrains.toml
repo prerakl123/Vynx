@@ -1,0 +1,69 @@
+# For people coming from IntelliJ IDEA, PyCharm and their relatives. Read on top of the
+# default preset, so only what differs is here. Written from their publicly documented
+# shortcuts. ⌃S or ⌘S stays "save": "save all" would leave a new file unsaved.
+unbind = [
+  # On a Mac ⌘G is the next match and ⌘L goes to a line.
+  { keys = "cmd+g" },
+  { keys = "cmd+l" },
+  # Ctrl+W grows the selection there; closing is Ctrl+F4, or ⌘W.
+  { keys = "mod+w", command = "tab.close" },
+  # Ctrl+Y deletes a line.
+  { keys = "mod+y" },
+  # Ctrl+D duplicates; the next occurrence is Alt+J, or ⌃G.
+  { keys = "mod+d" },
+  # Ctrl+R replaces.
+  { keys = "mod+h" },
+  # Ctrl+B goes to the declaration.
+  { keys = "mod+b" },
+  # Alt+Left and Alt+Right change tabs.
+  { keys = "alt+left", command = "go.back" },
+  { keys = "alt+right", command = "go.forward" },
+  # Lines move with Alt+Shift and the arrows.
+  { keys = "alt+up", command = "line.move_up" },
+  { keys = "alt+down", command = "line.move_down" },
+  { keys = "shift+alt+up", command = "cursor.add_above" },
+  { keys = "shift+alt+down", command = "cursor.add_below" },
+  # Shift+F6 renames.
+  { keys = "shift+f6" },
+]
+
+bind = [
+  { keys = "cmd+w", command = "tab.close", when = "mac" },
+  { keys = "ctrl+f4", command = "tab.close", when = "!mac" },
+  { keys = "alt+right", command = "tab.next", when = "!mac" },
+  { keys = "alt+left", command = "tab.previous", when = "!mac" },
+  { keys = "cmd+shift+]", command = "tab.next", when = "mac" },
+  { keys = "cmd+shift+[", command = "tab.previous", when = "mac" },
+
+  { keys = "ctrl+y", command = "line.delete", when = "editor && !mac" },
+  { keys = "cmd+backspace", command = "line.delete", when = "editor && mac" },
+  { keys = "shift+alt+up", command = "line.move_up", when = "editor" },
+  { keys = "shift+alt+down", command = "line.move_down", when = "editor" },
+  { keys = "alt+j", command = "select.next_match", when = "editor && !mac" },
+  { keys = "ctrl+g", command = "select.next_match", when = "editor && mac" },
+
+  { keys = "mod+r", command = "search.replace" },
+  { keys = "alt+x", command = "search.regex", when = "search" },
+  # ⌘G is the next match on a Mac, and ⌘L goes to a line.
+  { keys = "cmd+g", command = "search.next", when = "mac" },
+  { keys = "cmd+shift+g", command = "search.previous", when = "mac" },
+  { keys = "cmd+l", command = "go.line", when = "mac" },
+
+  { keys = "mod+shift+a", command = "palette.commands" },
+  { keys = "mod+e", command = "palette.files" },
+  { keys = "ctrl+shift+n", command = "palette.files", when = "!mac" },
+  { keys = "cmd+shift+o", command = "palette.files", when = "mac" },
+  { keys = "ctrl+alt+s", command = "settings.open", when = "!mac" },
+
+  { keys = "mod+b", command = "go.definition", when = "editor" },
+  { keys = "alt+f7", command = "go.references", when = "editor" },
+  { keys = "shift+f6", command = "symbol.rename", when = "editor" },
+  { keys = "ctrl+alt+left", command = "go.back", when = "!mac" },
+  { keys = "ctrl+alt+right", command = "go.forward", when = "!mac" },
+  { keys = "cmd+[", command = "go.back", when = "mac" },
+  { keys = "cmd+]", command = "go.forward", when = "mac" },
+
+  { keys = "alt+1", command = "view.side_panel", when = "!mac" },
+  { keys = "cmd+1", command = "view.side_panel", when = "mac" },
+  { keys = "alt+f12", command = "view.terminal" },
+]
