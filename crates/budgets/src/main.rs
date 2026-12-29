@@ -83,7 +83,8 @@ fn check() -> Result<Vec<String>> {
     );
     for program in programs()? {
         for id in output(Command::new(&program).arg("list"))?.lines() {
-            let dir = tempfile::tempdir()?;
+            // Not the system folder for temporary files, which may be in memory.
+            let dir = tempfile::tempdir_in(program.parent().unwrap_or(&program))?;
             output(Command::new(&program).args(["prepare", id]).arg(dir.path()))?;
             let run = || time_once(&program, id, dir.path());
             run()?; // Fills the disk cache; limits are for a warm one.
