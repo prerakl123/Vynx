@@ -145,6 +145,11 @@ impl Document {
         Self::build(recovery, Text::default(), None, false, None)
     }
 
+    /// A document without a file that starts with this text and counts as unchanged.
+    pub fn with_text(text: &str, recovery: &Recovery) -> Self {
+        Self::build(recovery, Text::from_bytes(text.as_bytes()), None, false, None)
+    }
+
     pub fn open(path: impl AsRef<Path>, recovery: &Recovery) -> Result<Self> {
         let path = std::path::absolute(path)?;
         let Loaded { text, bom, stamp, identity, source } = load(&path)?;

@@ -151,3 +151,27 @@ fn no_catastrophic_patterns() {
     assert!(all(&pattern("(a|a?)+$", true), &text).len() <= 2);
     assert!(start.elapsed().as_secs() < 60);
 }
+
+#[test]
+fn visible_lines_agree_with_a_full_search() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut document = Document::new(&Recovery::open(dir.path()).unwrap());
+    let content: String = (0..3000).map(|n| format!("a needle in line {n}, héllo needles\n")).collect();
+    document.edit(vec![Edit::new(0..0, content)], EditKind::Step).unwrap();
+    let text = document.text();
+    for pattern in [pattern("needle", false), pattern(r"\bn\w+$", true), pattern("needles\na", false)] {
+        let all = all(&pattern, text);
+        for line in [0, 1, 1500, 2990] {
+            let range = text.line_range(line).unwrap().start..text.line_range(line + 9).unwrap().end;
+            let mut found = Vec::new();
+            let on = |m| {
+                found.push(m);
+                ControlFlow::Continue(())
+            };
+            pattern.in_range(text, range.clone(), &Cancel::default(), on).unwrap();
+            let expected: Vec<_> = all.iter().filter(|m| range.contains(&m.start)).cloned().collect();
+            assert!(!found.is_empty());
+            assert_eq!(found, expected);
+        }
+    }
+}

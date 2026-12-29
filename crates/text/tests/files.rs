@@ -441,3 +441,12 @@ fn killed_process_loses_nothing_confirmed() {
     }
     assert!(recovered > 0);
 }
+
+#[test]
+fn a_document_can_start_with_text() {
+    let dir = tempfile::tempdir().unwrap();
+    let recovery = Recovery::open(dir.path()).unwrap();
+    let document = Document::with_text("one\ntwo", &recovery);
+    assert_eq!(document.text().line(1).unwrap(), "two");
+    assert!(document.path().is_none() && !document.has_unsaved_changes());
+}

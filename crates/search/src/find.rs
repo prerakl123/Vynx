@@ -136,6 +136,23 @@ impl Pattern {
         self.in_text(text, 0, cancel, &mut |_: &[u8], _, range| Ok(f(range).is_continue()))
     }
 
+    /// Calls `f` with the matches that touch `range`, reading little more than that, for
+    /// drawing the visible lines. Start at a line start to agree with a full search. A
+    /// pattern that spans many lines may miss a match that began before `range`.
+    pub fn in_range(
+        &self,
+        text: &Text,
+        range: Range<usize>,
+        cancel: &Cancel,
+        mut f: impl FnMut(Range<usize>) -> ControlFlow<()>,
+    ) -> Result<()> {
+        // A few lines more, for matches that go on below.
+        let end = text.len().min(range.end.saturating_add(16 * CONTEXT));
+        self.in_text(&text.slice(0..end)?, range.start, cancel, &mut |_: &[u8], _, found: Range<usize>| {
+            Ok(found.start < range.end && f(found).is_continue())
+        })
+    }
+
     /// Like [`for_each`](Self::for_each), with up to `size` matches at a time.
     pub fn batches(
         &self,
