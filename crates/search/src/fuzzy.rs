@@ -12,6 +12,8 @@ const LETTER: i32 = 16;
 const NEXT_TO_LAST: i32 = 12;
 const GAP_OPEN: i32 = 3;
 const GAP_MORE: i32 = 1;
+/// The most a letter gets for its place.
+const PLACE: i32 = 10;
 const IN_NAME: i32 = 2;
 /// Longer queries are cut off.
 const MAX_QUERY: usize = 64;
@@ -37,6 +39,34 @@ struct Item {
     /// Which characters occur, to reject most items at a glance.
     mask: u64,
     ascii: bool,
+    /// Small letters found in the file name, at the start of a word, and both.
+    places: [u32; 3],
+    /// Which small letters stand next to each other; several pairs share a bit.
+    pairs: u64,
+}
+
+impl Item {
+    /// No match of `term` can score more than this.
+    fn most(&self, term: &Term) -> i32 {
+        let letters = term.chars.iter().enumerate();
+        let score = letters.map(|(i, &c)| {
+            let letter = u8::try_from(fold(c)).map_or(u32::MAX, letter);
+            let place = match self.places.map(|p| p & letter != 0) {
+                [_, _, true] => PLACE + IN_NAME,
+                [_, true, _] => PLACE,
+                [true, _, _] => IN_NAME,
+                _ => 0,
+            };
+            if i == 0 {
+                return LETTER + place * 2;
+            }
+            // Only ASCII items are judged by this, and other letters are not in them.
+            let small = |c| u8::try_from(fold(c)).unwrap_or(0);
+            let together = self.pairs & pair(small(term.chars[i - 1]), small(c)) != 0;
+            LETTER + place + if together { NEXT_TO_LAST } else { -GAP_OPEN }
+        });
+        score.sum()
+    }
 }
 
 /// One word of the query.
@@ -134,14 +164,30 @@ impl Finder {
         self.text.push_str(item);
         let ascii = item.is_ascii();
         let mut mask = 0;
+        let (mut places, mut pairs) = ([u32::MAX; 3], u64::MAX);
         if ascii {
+            (places, pairs) = ([0; 3], 0);
             let name = item.rfind(['/', '\\']).map_or(0, |i| i + 1);
             let mut before = None;
             for (i, b) in item.bytes().enumerate() {
                 let folded = b.to_ascii_lowercase();
                 self.folded.push(folded);
-                self.bonus.push(bonus(before, b as char, i >= name));
+                let bonus = bonus(before, b as char, i >= name);
+                self.bonus.push(bonus);
+                let letter = letter(folded);
+                if i >= name {
+                    places[0] |= letter;
+                }
+                if i32::from(bonus) > IN_NAME {
+                    places[1] |= letter;
+                    if i >= name {
+                        places[2] |= letter;
+                    }
+                }
                 mask |= bit(folded as char);
+                if let Some(before) = before {
+                    pairs |= pair((before as u8).to_ascii_lowercase(), folded);
+                }
                 before = Some(b as char);
             }
         } else {
@@ -151,7 +197,7 @@ impl Finder {
             self.folded.resize(self.text.len(), 0);
             self.bonus.resize(self.text.len(), 0);
         }
-        self.items.push(Item { start: start as u32, len: item.len() as u32, mask, ascii });
+        self.items.push(Item { start: start as u32, len: item.len() as u32, mask, ascii, places, pairs });
         self.boosts.push(0);
         self.history.clear();
         self.items.len() - 1
@@ -268,6 +314,19 @@ impl Finder {
                 continue;
             }
             let mut score = i32::from(self.boosts[index as usize]);
+            // Most items cannot reach the list however well the letters fall, and then
+            // only whether they match is of interest, for the next letter typed.
+            let most = score + terms.iter().map(|t| item.most(t)).sum::<i32>();
+            let hopeless = best.len() == limit
+                && best
+                    .peek()
+                    .is_none_or(|worst| Rank { score: most, text: self.str(item), index } >= *worst);
+            if hopeless && item.ascii {
+                if terms.iter().all(|t| self.contains(item, t)) {
+                    found.push(index);
+                }
+                continue;
+            }
             for term in terms {
                 match self.score(item, term, &mut scratch, None) {
                     Some(s) => score += s,
@@ -288,6 +347,23 @@ impl Finder {
             }
         }
         Ok((found, best))
+    }
+
+    /// Whether the letters of `term` occur in order in an ASCII item.
+    fn contains(&self, item: Item, term: &Term) -> bool {
+        let range = item.start as usize..item.start as usize + item.len as usize;
+        let text = self.text.as_bytes()[range.clone()].iter().zip(&self.folded[range]);
+        let mut typed = term.bytes.iter();
+        let Some(mut next) = typed.next() else { return false };
+        for (text, folded) in text {
+            if next == if next.is_ascii_uppercase() { text } else { folded } {
+                match typed.next() {
+                    Some(letter) => next = letter,
+                    None => return true,
+                }
+            }
+        }
+        false
     }
 
     /// The best score of `term` in an item. With `positions`, also where.
@@ -430,7 +506,10 @@ fn align(
             s.row[j] = value;
         }
         std::mem::swap(&mut s.previous, &mut s.row);
-        s.row.fill(NONE);
+        // Only these places were written.
+        if i > 0 {
+            s.row[s.first[i - 1]..=s.last[i - 1]].fill(NONE);
+        }
     }
     let (start, end) = (s.first[m - 1], s.last[m - 1]);
     let mut at = start;
@@ -486,10 +565,19 @@ fn bit(c: char) -> u64 {
     }
 }
 
+/// All other characters share the last bits, so they may seem to be where they are not.
+fn letter(folded: u8) -> u32 {
+    if folded.is_ascii_lowercase() { 1 << (folded - b'a') } else { 1 << (26 + folded % 6) }
+}
+
+fn pair(a: u8, b: u8) -> u64 {
+    1 << ((u32::from(a) * 37 + u32::from(b) * 11) % 64)
+}
+
 /// What matching `c` is worth because of where it is.
 fn bonus(before: Option<char>, c: char, in_name: bool) -> u8 {
     let place = match before {
-        None | Some('/' | '\\') => 10,
+        None | Some('/' | '\\') => PLACE,
         Some('_' | '-' | ' ' | '.' | ':') => 8,
         Some(b) if b.is_lowercase() && c.is_uppercase() => 7,
         Some(b) if b.is_alphabetic() && c.is_numeric() => 4,

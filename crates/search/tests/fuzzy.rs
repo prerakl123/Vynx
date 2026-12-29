@@ -153,3 +153,31 @@ fn damaged_store_is_ignored() {
     store.record("k", 1);
     assert!(store.save().is_err());
 }
+
+#[test]
+fn a_short_list_is_the_start_of_the_whole_ranking() {
+    let words = ["src", "view", "Editor", "_", "/", "test", "a", ".rs", "9", "-", "é"];
+    let mut seed = 11u64;
+    let mut random = |below: usize| {
+        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+        (seed >> 33) as usize % below
+    };
+    let mut finder = Finder::new(2);
+    for _ in 0..12_000 {
+        finder.push(&(0..random(9)).map(|_| words[random(words.len())]).collect::<String>());
+    }
+    let cancel = Cancel::default();
+    for query in
+        ["s", "sr", "src", "srcedview", "E", "Ed", "e9", "a a", "t-", "/v", "é", "_a.rs", "ttt", "sE"]
+    {
+        // Not incremental, so that both look at every item.
+        let mut search = |limit| {
+            finder.search("zzz", 0, &cancel).unwrap();
+            finder.search(query, limit, &cancel).unwrap()
+        };
+        let whole = search(usize::MAX);
+        for limit in [0, 1, 7, 50] {
+            assert_eq!(search(limit), whole[..limit.min(whole.len())], "{query} {limit}");
+        }
+    }
+}
