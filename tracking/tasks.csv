@@ -10,10 +10,10 @@ T-008,M0,"Test input methods, screen reader, mixed scripts and scaling in both",
 T-009,M0,Protocol experiment: numbered edits over SSH at 200 ms delay,done,D-002 D-003 D-007 D-044 D-045 D-046,feature/m0-remote-typing at ded751a70c
 T-010,M0,Write comparison and decide toolkit,done,D-040,Three-way benchmark recorded in the plan; code at 308dfb0392
 T-011,M1,"Text buffer, undo and crash-safe recovery",done,D-003 D-048 D-049 D-050,"b0c429d on feature/m1-text-buffer; tests pass on hosted Linux, Windows and macOS (run at 1376e28)"
-T-012,M1,Editor view with multiple cursors and splits,doing,D-005 D-057 D-058 D-059,"Built: aa891a3 on feature/m1-editor-view, tested in memory and with short real runs on GNOME Wayland. Left: hosted Windows and macOS results, hand testing by the owner"
-T-013,M1,"Settings schema, layers, cache and settings screen",doing,D-014 D-015 D-052 D-053 D-054,"Engine done: 415832a on feature/m1-settings; all limits L-01 to L-05 met. Left: the screen (needs T-038), live file watching, performance presets"
+T-012,M1,Editor view with multiple cursors and splits,done,D-005 D-057 D-058 D-059,"aa891a3 and 65af795; hosted Linux and Windows pass, macOS passed except a terminal test since fixed. Hand testing by the owner is part of T-034"
+T-013,M1,"Settings schema, layers, cache and settings screen",doing,D-014 D-015 D-052 D-053 D-054 D-066 D-067,"Engine 415832a, connected to the window in 86bcafd with live changes; all limits met. Left: the settings screen (needs T-038)"
 T-014,M1,Benchmarks and automatic budget checks,done,D-016 D-017 D-051,"a5593ba on feature/m1-budget-checks; instruction counts checked on every push. Memory and nightly timings on fixed hardware wait for the app and T-022"
-T-015,M1,"Keymaps, themes, search, terminal and startup report",doing,D-016 D-055 D-056 D-060 D-061 D-062,"Engines done: keymap and themes 29bcd48, search a732434, terminal c96b0a7, all merged on feature/m1-editor-view. Left: connecting them to the window, startup report, other keymap presets"
+T-015,M1,"Keymaps, themes, search, terminal and startup report",doing,D-016 D-055 D-056 D-060 D-061 D-062 D-065,"All connected to the window on feature/m1-connect (86bcafd) except the terminal panel. Left: terminal panel and other keymap presets, both in progress"
 T-016,M2,"Component format, manager, signing and offline install",todo,D-010 D-011,
 T-017,M2,LSP client with memory ceilings and restart,todo,D-010,
 T-018,M2,"Python parts: mapping, grammar, indexer, ty and Ruff",todo,D-013 D-022,
