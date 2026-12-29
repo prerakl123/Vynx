@@ -1,0 +1,40 @@
+appearance = "light"
+
+[colors.surface]
+primary = "#fbfbf9"
+secondary = "#f0f0ec"
+raised = "#ffffff"
+selection = "#d5e2fa"
+line_highlight = "#f1f3f6"
+
+[colors.text]
+primary = "#1c2028"
+secondary = "#434a58"
+muted = "#5a6170"
+accent = "#1a55b8"
+
+[colors.border]
+default = "#d4d5d0"
+focus = "#2f6fd6"
+
+[colors.cursor]
+primary = "#9a4d00"
+
+[colors.status]
+error = "#a81b2a"
+warning = "#7a4f00"
+info = "#1a55b8"
+success = "#1e6a38"
+
+[colors.syntax]
+keyword = "#752a8a"
+string = "#1c6436"
+number = "#824600"
+comment = "#525c6b"
+function = "#1a4ea6"
+type = "#005c66"
+variable = "#1c2028"
+constant = "#97330f"
+operator = "#3d4452"
+punctuation = "#434a58"
+attribute = "#684800"
