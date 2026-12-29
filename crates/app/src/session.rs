@@ -14,8 +14,13 @@
 //! A split comes before its two sides. `at` has the file, first line, first column, the
 //! number of the main selection, and the anchor and head of each selection.
 
-use editor_view::{Axis, Place, Tree};
-use std::{fmt::Write, path::PathBuf, str::SplitWhitespace};
+use editor_text::Result;
+use editor_view::{Axis, FileId, PaneState, Place, Tree, Workspace};
+use std::{
+    fmt::Write,
+    path::{Path, PathBuf},
+    str::SplitWhitespace,
+};
 
 const HEADER: &str = "workspace 1";
 /// More than anyone uses; a damaged file must not make us work for long.
@@ -37,6 +42,41 @@ pub struct Session {
 }
 
 impl Session {
+    /// `None` if no open file has a name.
+    pub fn of(work: &Workspace) -> Option<Session> {
+        // Paths go on lines of their own.
+        let fits = |path: &Path| path.to_str().is_some_and(|p| !p.contains(['\n', '\r']));
+        let (mut ids, mut files) = (Vec::new(), Vec::new());
+        for (id, document) in work.files() {
+            if let Some(path) = document.path().filter(|p| fits(p)) {
+                ids.push(id);
+                files.push(path.to_path_buf());
+            }
+        }
+        if files.is_empty() {
+            return None;
+        }
+        let number = |id: FileId| ids.iter().position(|i| *i == id);
+        let tree = work.arrangement().map(&mut |pane: PaneState| Pane {
+            file: number(pane.file).unwrap_or(0),
+            places: pane.places.into_iter().filter_map(|(id, place)| Some((number(id)?, place))).collect(),
+            focused: pane.focused,
+        });
+        Some(Session { files, tree })
+    }
+
+    /// Brings the panes back. `ids` are the files in the same order, without those that
+    /// could not be opened.
+    pub fn arrange(self, work: &mut Workspace, ids: &[Option<FileId>]) -> Result<()> {
+        let id = |file: usize| ids.get(file).copied().flatten();
+        let Some(spare) = ids.iter().flatten().next().copied() else { return Ok(()) };
+        work.arrange(self.tree.map(&mut |pane: Pane| PaneState {
+            file: id(pane.file).unwrap_or(spare),
+            places: pane.places.into_iter().filter_map(|(file, place)| Some((id(file)?, place))).collect(),
+            focused: pane.focused,
+        }))
+    }
+
     pub fn write(&self) -> String {
         fn walk(tree: &Tree<Pane>, out: &mut String) {
             match tree {
@@ -116,6 +156,9 @@ fn read_tree(lines: &mut Lines, files: usize, left: &mut usize) -> Option<Tree<P
                 let mut words = line.split_whitespace();
                 let file = number(&mut words).filter(|f| *f < files)?;
                 let (top, left, main) = (number(&mut words)?, number(&mut words)?, number(&mut words)?);
+                if !f64::is_finite(top) || !f64::is_finite(left) {
+                    return None;
+                }
                 let selection = |word: &str| {
                     let (anchor, head) = word.split_once(':')?;
                     Some((anchor.parse().ok()?, head.parse().ok()?))
@@ -127,5 +170,46 @@ fn read_tree(lines: &mut Lines, files: usize, left: &mut usize) -> Option<Tree<P
             Some(Tree::Pane(Pane { file, places, focused }))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn session() -> Session {
+        let place = Place { selections: vec![(3, 9), (12, 12)], main: 1, top: 4.5, left: 0.0 };
+        let pane = |file, focused| Tree::Pane(Pane { file, places: vec![(file, place.clone())], focused });
+        let below =
+            Tree::Split { axis: Axis::Down, share: 0.25, sides: Box::new([pane(1, true), pane(0, false)]) };
+        Session {
+            files: vec!["/a b/c".into(), "/end".into()],
+            tree: Tree::Split { axis: Axis::Right, share: 0.5, sides: Box::new([pane(0, false), below]) },
+        }
+    }
+
+    #[test]
+    fn what_is_written_can_be_read() {
+        assert_eq!(Session::read(&session().write()), Some(session()));
+    }
+
+    #[test]
+    fn damaged_files_are_refused() {
+        let whole = session().write();
+        for end in 0..whole.len() - 1 {
+            assert_eq!(Session::read(&whole[..end]), None);
+        }
+        for (old, new) in [
+            ("workspace 1", "workspace 2"),
+            ("4.5", "inf"),
+            ("at 1", "at 7"),
+            ("3:9", "3:-9"),
+            ("pane 0", "pan 0"),
+        ] {
+            assert_eq!(Session::read(&whole.replace(old, new)), None, "{new}");
+        }
+        // Splits without end must not use up the stack.
+        let deep = format!("{HEADER}\nfile /a\n{}", "split right 0.5\n".repeat(100_000));
+        assert_eq!(Session::read(&deep), None);
     }
 }

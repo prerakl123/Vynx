@@ -3,14 +3,14 @@
 use super::{App, Message, Question, files::load};
 use crate::{
     config::write_whole,
-    session::{Pane, Session},
+    session::Session,
     strings::{Key, error, fill},
 };
 use editor_search::Frecency;
 use editor_text::{Document, Pending, Result};
-use editor_view::{FileId, PaneState, Tree};
+use editor_view::FileId;
 use std::{
-    path::{Path, PathBuf},
+    path::PathBuf,
     time::{Duration, Instant},
 };
 
@@ -96,17 +96,11 @@ impl App {
 
     fn restore_session(&mut self, session: Session, documents: Vec<Option<Document>>, untouched: bool) {
         let ids: Vec<Option<FileId>> = documents.into_iter().map(|d| Some(self.add(d?))).collect();
-        let Some(spare) = ids.iter().flatten().next().copied() else { return };
         if !untouched {
             return;
         }
-        let tree = session.tree.map(&mut |pane: Pane| PaneState {
-            file: ids[pane.file].unwrap_or(spare),
-            places: pane.places.into_iter().filter_map(|(file, place)| Some((ids[file]?, place))).collect(),
-            focused: pane.focused,
-        });
         // If it fails, the files are open anyway.
-        let result = self.work.arrange(tree);
+        let result = session.arrange(&mut self.work, &ids);
         self.check(result);
     }
 
@@ -115,7 +109,7 @@ impl App {
         // Nothing may be written before the old one was read.
         let (Some(project), Some(written)) = (&self.project, &self.session) else { return };
         let path = self.paths.workspace(project);
-        let new = self.session_text();
+        let new = Session::of(&self.work).map(|s| s.write()).unwrap_or_default();
         if new == *written {
             return;
         }
@@ -124,25 +118,5 @@ impl App {
             // Losing this costs little, so it is not worth a message.
             let _ = write_whole(&path, &new);
         });
-    }
-
-    fn session_text(&self) -> String {
-        // Paths go on lines of their own.
-        let fits = |path: &Path| path.to_str().is_some_and(|p| !p.contains(['\n', '\r']));
-        let files: Vec<(FileId, PathBuf)> = self
-            .work
-            .files()
-            .filter_map(|(id, d)| Some((id, d.path().filter(|p| fits(p))?.into())))
-            .collect();
-        if files.is_empty() {
-            return String::new();
-        }
-        let number = |id: FileId| files.iter().position(|f| f.0 == id);
-        let tree: Tree<Pane> = self.work.arrangement().map(&mut |pane: PaneState| Pane {
-            file: number(pane.file).unwrap_or(0),
-            places: pane.places.into_iter().filter_map(|(id, place)| Some((number(id)?, place))).collect(),
-            focused: pane.focused,
-        });
-        Session { files: files.into_iter().map(|f| f.1).collect(), tree }.write()
     }
 }
