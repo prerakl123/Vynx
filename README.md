@@ -6,6 +6,7 @@ This is the `docs/plan` branch. It is kept apart from the code and never merged 
 |---|---|
 | [docs/PLAN.md](docs/PLAN.md) | The full plan |
 | [docs/DESIGN_PROMPT.md](docs/DESIGN_PROMPT.md) | Prompts for design tools, and the handoff files needed back |
+| [docs/UI_REFERENCE.md](docs/UI_REFERENCE.md) | What the design concepts show, and how they fit what is built |
 | [tracking/decisions.csv](tracking/decisions.csv) | Every decision, with alternatives, reason and status |
 | [tracking/tasks.csv](tracking/tasks.csv) | Work items by milestone |
 | [tracking/budgets.csv](tracking/budgets.csv) | Time, memory and size limits, with latest results |

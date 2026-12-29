@@ -28,3 +28,11 @@ E-26,Engine,Late input reading,Read input just before drawing each frame,always,
 E-27,Engine,Changed-region redraw,"Only altered lines, gutter and minimap areas",always,Same,M1
 E-28,Engine,Background workers,"Highlighting, language servers and indexing never on the UI thread",always,Same; fewer threads,M1
 E-29,Access,Reduced motion and high contrast,Follow system settings; one switch turns off all motion,follows system,Same,M1
+E-30,Calm,Bars that slide away,"Title, tab and status bars can hide and slide in when the mouse reaches their edge, or when focus moves there",to be decided,Appear at once,M2
+E-31,Calm,Controls in context,"Buttons of a panel, tab or row show only when it is hovered or focused; space is kept so nothing jumps",on,Same without fade,M2
+E-32,Calm,One panel at a time,"Side and bottom panels open over or beside the text on demand and close when done, unless pinned",to be decided,Same without slide,M2
+E-33,Calm,Focus view,"One command hides everything but the text, and brings it all back as it was",off,Same,M2
+E-34,Calm,Interface levels,"Simple, standard and full amounts of visible controls, offered at first run and changeable any time; every command stays in the palette at every level",standard,Simple suggested,M2
+E-35,Calm,Quiet while typing,"Parts not needed fade back during typing and return when the mouse moves",to be decided,Off,M2
+E-36,Calm,Other ways in,"Everything hidden also opens by shortcut, palette, touch and screen reader, and one setting keeps all bars visible",always,Same,M2
+E-37,Calm,Control budget,"Count the clickable things visible in the main window and keep them under an agreed number, checked by a test",always,Same,M2

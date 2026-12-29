@@ -411,7 +411,7 @@ A report after import lists what was brought over, what changed and what could n
 
 ## 13. Look and feel
 
-All 29 details, with defaults, low-end behaviour and milestone, are in `tracking/experience.csv`. They include every point from the notes supplied on 2026-12-28.
+All 37 details, with defaults, low-end behaviour and milestone, are in `tracking/experience.csv`. They include every point from the notes supplied on 2026-12-28.
 
 **Cursor:** soft eased blink, solid the instant a key is pressed; a glide with no bounce that changes course mid-flight; an optional stretch on long jumps; and bar, block, underline or outline shapes with configurable width, colour, glow and speed. Each part can be set separately, turned off, or set by a theme.
 
@@ -422,6 +422,8 @@ All 29 details, with defaults, low-end behaviour and milestone, are in `tracking
 3. Nothing moves when nothing is happening. The cursor turns solid after 10 seconds without input, so an idle window uses almost no power (D-026).
 4. One switch turns off all motion, and the system's reduced-motion setting is respected.
 5. The IDE never interrupts typing with a dialog.
+
+**Clean by default (D-072, D-073).** The first design concepts share a lot with VS Code and PyCharm. They are where the interface starts, not where it ends. The direction from there is the opposite of clutter: as few clickable things on screen as possible, with everything else one step away, so that beginners and experts are equally at home. The work is T-041, with ideas in rows E-30 to E-37, such as bars that slide in at the screen edge, controls that appear only in context, and simple, standard and full levels. One rule limits it: nothing may be reachable by hovering alone.
 
 **Where we changed the supplied advice:**
 

@@ -36,6 +36,7 @@ T-034,M1,"Test combined approach on Windows, macOS, Wayland, high-density screen
 T-035,M1,"Translation keys for all text, with a fake-language check",done,D-042,"af82656 and 5c0509c on feature/m1-connect. Key names and messages of the system and the TOML reader stay English"
 T-036,M1,Panel description format for components,todo,D-041,
 T-037,M4,First display language packs and mirrored layout,todo,D-042,Z-03
-T-038,M0,Owner creates the design prototype from docs/DESIGN_PROMPT.md,todo,D-040 D-041,Handoff files listed in Prompt 7
+T-038,M0,Owner creates the design prototype from docs/DESIGN_PROMPT.md,doing,D-040 D-041 D-072,"Concept images and a document received 2026-12-29; being summarised in docs/UI_REFERENCE.md, which will say what is still missing"
 T-039,M1,Turn the design handoff into Slint panels and theme tokens,todo,D-040,Needs T-038
 T-040,M0,Benchmark Slint against Floem and Qt,done,D-040 D-043,feature/m0-ui-toolkit at 308dfb0392
+T-041,M2,"Clean interface: reduce visible controls, hide and reveal the rest, and offer levels for different users",todo,D-072 D-073 D-025,"Owner's requirement, 2026-12-29. Ideas in experience.csv E-30 to E-37. Start with a count of visible controls and a target; try each idea with real users before making it the default"
