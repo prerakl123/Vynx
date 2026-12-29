@@ -93,6 +93,14 @@ impl Schema {
             new("appearance.theme", Kind::String, text("dark"), "Name of the colour theme.")
                 .words("color colour dark light mode contrast look")
                 .layers(personal),
+            new(
+                "appearance.display_language",
+                Kind::String,
+                text("en"),
+                "Language of menus and messages; packs are in the languages folder.",
+            )
+            .words("display language translation locale menus")
+            .layers(personal),
             new("keys.preset", presets(), text("default"), "Base set of shortcuts.")
                 .words("keyboard shortcuts keymap bindings hotkeys")
                 .layers(personal),

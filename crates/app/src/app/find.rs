@@ -7,7 +7,7 @@
 use super::{App, Message};
 use crate::{
     commands::Action,
-    strings::{Key, fill, text},
+    strings::{Key, fill, plural, text},
 };
 use editor_search::{Cancel, Error, Hit, Pattern, Query};
 use editor_text::Edit;
@@ -315,7 +315,7 @@ impl App {
                     self.last_edit = self.now();
                 }
                 if all {
-                    self.status = fill(Key::Replaced, &[&count.to_string()]);
+                    self.status = plural(Key::Replaced, count);
                 } else {
                     self.search.goals.push_front(Goal::Next);
                 }
@@ -353,10 +353,9 @@ impl App {
                 let at = counted.starts.binary_search(&main.start()).ok().filter(|_| !main.is_empty());
                 match (count, at) {
                     (0, _) => text(Key::NoMatches).into(),
-                    (n, _) if counted.more => fill(Key::ManyMatches, &[&n.to_string()]),
+                    (n, _) if counted.more => plural(Key::ManyMatches, n),
                     (n, Some(at)) => fill(Key::MatchOf, &[&(at + 1).to_string(), &n.to_string()]),
-                    (1, None) => text(Key::OneMatch).into(),
-                    (n, None) => fill(Key::Matches, &[&n.to_string()]),
+                    (n, None) => plural(Key::Matches, n),
                 }
             }
         };

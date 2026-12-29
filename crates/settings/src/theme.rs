@@ -1,7 +1,7 @@
 //! Themes: colours under names that say what they are for.
 
 use crate::{
-    Cost, Problem, ProblemKind, Value,
+    Cost, Detail, Problem, ProblemKind, Value,
     cache::{self, Content, Unit, Writer},
     problem::nearest,
     settings::{File, parse},
@@ -296,7 +296,7 @@ impl Loader<'_> {
             next = data.entries.iter().find(|e| e.name == "extends").and_then(|e| {
                 let parent = e.value.as_str().map(str::to_owned);
                 if parent.is_none() {
-                    let mut p = Problem::new(e.line, "extends", ProblemKind::WrongType, "a theme name");
+                    let mut p = Problem::new(e.line, "extends", ProblemKind::WrongType, Detail::ThemeName);
                     p.file = path.clone();
                     self.problems.push(p);
                 }
@@ -351,8 +351,8 @@ impl Loader<'_> {
                 match text.and_then(Color::parse) {
                     Some(value) => theme.colors[token as usize] = value,
                     None => {
-                        let got = text.map_or_else(|| "another kind of value".into(), str::to_owned);
-                        problems.push(problem(ProblemKind::BadColor, &got));
+                        let got = text.map_or(Detail::OtherValue, Detail::from);
+                        problems.push(Problem { detail: got, ..problem(ProblemKind::BadColor, "") });
                     }
                 }
             }

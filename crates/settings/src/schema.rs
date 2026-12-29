@@ -1,7 +1,7 @@
 //! Each setting is declared once; validation, search, documentation and editor
 //! completion all come from that declaration.
 
-use crate::{ProblemKind, Value};
+use crate::{Detail, ProblemKind, Value};
 use std::{
     borrow::Cow,
     collections::{BTreeMap, HashMap, HashSet},
@@ -85,27 +85,30 @@ impl Kind {
     }
 
     /// The value in this kind's form, or what is wrong with it.
-    pub(crate) fn check(&self, value: &Value) -> Result<Value, (ProblemKind, std::string::String)> {
+    pub(crate) fn check(&self, value: &Value) -> Result<Value, (ProblemKind, Detail)> {
         use ProblemKind::{BadChoice, OutOfRange, WrongType};
-        let wrong = |expected: &str| Err((WrongType, expected.to_owned()));
+        let wrong = |expected| Err((WrongType, expected));
+        let range = |least: &dyn fmt::Display, most: &dyn fmt::Display| {
+            Err((OutOfRange, Detail::Range(least.to_string().into(), most.to_string().into())))
+        };
         match (self, value) {
             (Kind::Bool, Value::Bool(_)) => Ok(value.clone()),
-            (Kind::Bool, _) => wrong("true or false"),
+            (Kind::Bool, _) => wrong(Detail::Bool),
             (&Kind::Int { min, max }, &Value::Int(v)) if (min..=max).contains(&v) => Ok(value.clone()),
-            (Kind::Int { min, max }, Value::Int(_)) => Err((OutOfRange, format!("from {min} to {max}"))),
-            (Kind::Int { .. }, _) => wrong("a whole number"),
+            (Kind::Int { min, max }, Value::Int(_)) => range(min, max),
+            (Kind::Int { .. }, _) => wrong(Detail::WholeNumber),
             (&Kind::Number { min, max }, _) => match value.as_float() {
                 // NaN is in no range.
                 Some(v) if (min..=max).contains(&v) => Ok(Value::Float(v)),
-                Some(_) => Err((OutOfRange, format!("from {min} to {max}"))),
-                None => wrong("a number"),
+                Some(_) => range(&min, &max),
+                None => wrong(Detail::Number),
             },
             (Kind::String, Value::Str(_)) => Ok(value.clone()),
-            (Kind::String, _) => wrong("text in quotes"),
+            (Kind::String, _) => wrong(Detail::QuotedText),
             (Kind::Choice(all), Value::Str(v)) if all.iter().any(|c| c == v) => Ok(value.clone()),
-            (Kind::Choice(all), _) => Err((BadChoice, all.join(", "))),
+            (Kind::Choice(all), _) => Err((BadChoice, all.join(", ").into())),
             (Kind::StringList, Value::List(_)) => Ok(value.clone()),
-            (Kind::StringList, _) => wrong("a list of texts"),
+            (Kind::StringList, _) => wrong(Detail::TextList),
         }
     }
 }

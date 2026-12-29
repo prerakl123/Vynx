@@ -4,12 +4,12 @@
 use crate::{
     paths::{Paths, project_settings},
     report::{Step, Watch},
-    strings::Key,
+    strings::{self, Key},
     theme::Theme,
 };
 use editor_settings::{
-    Context, Cost, Error, Keymap, KeymapSources, Platform, Problem, ProblemKind, Schema, Settings, Sources,
-    Theme as Named, Value,
+    Context, Cost, Error, Keymap, KeymapSources, Language, LoadedLanguage, Platform, Problem, ProblemKind,
+    Schema, Settings, Sources, Theme as Named, Value,
 };
 use std::{
     fs,
@@ -101,6 +101,8 @@ impl Prefs {
 #[derive(Clone)]
 pub struct Applied {
     pub prefs: Prefs,
+    /// The display language pack; `None` for English.
+    pub language: Option<Arc<Language>>,
     /// The shortcut preset in use.
     pub preset: String,
     pub keymap: Arc<Keymap>,
@@ -130,6 +132,10 @@ pub struct Config {
     preset: String,
     theme: Arc<Theme>,
     theme_problems: Vec<Problem>,
+    /// The pack wanted, empty for English; what it gave, and what is wrong with it.
+    language_name: String,
+    language: Option<Arc<Language>>,
+    language_problems: Vec<Problem>,
     trusted: bool,
 }
 
@@ -157,7 +163,17 @@ impl Config {
             Named::load(&name, Some(&paths.themes()), Some(&paths.theme_cache()))
         });
         files.extend(theme.costs);
+        let mut language = (None, Vec::new());
+        let wanted = language_name(&settings);
+        if !wanted.is_empty() {
+            let loaded = watch.step(&mut steps, Key::StepLanguage, true, || load_language(&paths, &wanted));
+            files.extend(loaded.costs);
+            language = (loaded.language.map(Arc::new), loaded.problems);
+        }
         let config = Self {
+            language: language.0,
+            language_problems: language.1,
+            language_name: wanted,
             settings,
             keymap: Arc::new(keymap),
             preset,
@@ -183,10 +199,12 @@ impl Config {
         problems.retain(|p| p.kind != ProblemKind::NeedsTrust);
         problems.extend(self.keymap.problems().iter().cloned());
         problems.extend(self.theme_problems.iter().cloned());
+        problems.extend(self.language_problems.iter().cloned());
         let missing = self.settings.costs().chain(self.keymap.costs().iter().cloned());
         let missing = missing.filter(|c| !c.exists).map(|c| c.file).collect();
         Applied {
             prefs: Prefs::new(&self.settings),
+            language: self.language.clone(),
             preset: self.preset.clone(),
             keymap: self.keymap.clone(),
             theme: self.theme.clone(),
@@ -205,6 +223,9 @@ impl Config {
                 if self.preset != setting_text(&self.settings, "keys.preset") {
                     self.load_keymap();
                 }
+                if self.language_name != language_name(&self.settings) {
+                    self.load_language();
+                }
                 // Nothing else can have changed the theme file, so look only at the name.
                 if self.theme.name != theme_name(&self.settings) {
                     self.load_theme();
@@ -220,6 +241,7 @@ impl Config {
                 self.settings.reload();
                 self.load_keymap();
                 self.load_theme();
+                self.load_language();
             }
         }
         Ok(())
@@ -231,6 +253,21 @@ impl Config {
         if new.bindings() != self.keymap.bindings() || new.problems() != self.keymap.problems() {
             self.keymap = Arc::new(new);
         }
+    }
+
+    fn load_language(&mut self) {
+        self.language_name = language_name(&self.settings);
+        let (new, problems) = match &*self.language_name {
+            "" => (None, Vec::new()),
+            name => {
+                let loaded = load_language(&self.paths, name);
+                (loaded.language, loaded.problems)
+            }
+        };
+        if new.as_ref() != self.language.as_deref() {
+            self.language = new.map(Arc::new);
+        }
+        self.language_problems = problems;
     }
 
     fn load_theme(&mut self) {
@@ -249,6 +286,16 @@ fn setting_text(settings: &Settings, id: &str) -> String {
 
 fn theme_name(settings: &Settings) -> String {
     setting_text(settings, "appearance.theme")
+}
+
+/// Empty for English, which is built in and needs no file.
+fn language_name(settings: &Settings) -> String {
+    let name = setting_text(settings, "appearance.display_language");
+    if name == "en" { String::new() } else { name }
+}
+
+fn load_language(paths: &Paths, name: &str) -> LoadedLanguage {
+    Language::load(name, &paths.languages(), Some(&paths.language_cache()), &strings::known())
 }
 
 pub fn load_theme(paths: &Paths, name: &str) -> (Theme, Vec<Problem>) {

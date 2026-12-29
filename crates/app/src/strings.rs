@@ -1,19 +1,51 @@
-//! Every text a person can see. Language packs will replace these by key (D-042), so
+//! Every text a person can see. Language packs replace these by key (D-042), so
 //! nothing visible may be written anywhere else. `{}` marks where a value goes.
 
 use crate::NAME;
-use editor_settings::{Problem, ProblemKind};
+use editor_settings::{Detail, Known, Language, Layer, Problem, ProblemKind, gaps};
 use editor_text::Error;
+use std::{
+    cell::RefCell,
+    collections::BTreeSet,
+    sync::{Arc, Mutex, PoisonError},
+};
 
 macro_rules! texts {
     ($($key:ident => $english:literal,)*) => {
         #[derive(Clone, Copy, PartialEq, Eq, Debug)]
         pub enum Key { $($key),* }
 
-        pub fn text(key: Key) -> &'static str {
-            match key { $(Key::$key => $english),* }
+        impl Key {
+            /// The name in a language pack, and the English text, by number.
+            const ALL: &[(Key, &str, &str)] = &[$((Key::$key, stringify!($key), $english)),*];
+
+            fn english(self) -> &'static str {
+                match self { $(Key::$key => $english),* }
+            }
         }
     };
+}
+
+/// The texts whose wording depends on a number, with the English for one.
+macro_rules! counted {
+    ($($key:ident => $one:literal,)*) => {
+        fn one(key: Key) -> Option<&'static str> {
+            match key { $(Key::$key => Some($one),)* _ => None }
+        }
+    };
+}
+
+counted! {
+    Cursors => "{} cursor",
+    Matches => "{} match",
+    ManyMatches => "more than {} match",
+    Replaced => "Replaced {} match",
+    Searching => "Searching; {} match so far",
+    ListCount => "{} file",
+    ListLoading => "Looking for files; {} so far",
+    MoreProblems => "{} ({} more)",
+    FoundMany => "The first {} match, in {}",
+    SomeUnread => "{}; {} file could not be read",
 }
 
 texts! {
@@ -122,7 +154,6 @@ texts! {
     ReplaceAll => "Replace all",
     MatchOf => "{} of {}",
     Matches => "{} matches",
-    OneMatch => "1 match",
     ManyMatches => "more than {} matches",
     NoMatches => "No matches",
     BadPattern => "This pattern is not valid",
@@ -130,8 +161,8 @@ texts! {
     TooManyMatches => "Too many matches to replace at once",
     TextChanged => "The text changed meanwhile; try again",
     Searching => "Searching; {} matches so far",
-    FoundIn => "{} matches in {} files",
-    FoundMany => "The first {} matches, in {} files",
+    FoundIn => "{} in {}",
+    FoundMany => "The first {} matches, in {}",
     SomeUnread => "{}; {} files could not be read",
 
     ReportTitle => "Startup report",
@@ -151,6 +182,7 @@ texts! {
     StepSettings => "Settings",
     StepKeymap => "Shortcuts",
     StepTheme => "Theme",
+    StepLanguage => "Display language",
     StepFonts => "Fonts",
     StepDisplay => "Connection to the display",
     StepRecovery => "Recovery folder",
@@ -175,6 +207,31 @@ texts! {
     ProblemUnknownColor => "there is no colour with this name",
     ProblemUnknownTheme => "there is no theme called {}",
     ProblemThemeLoop => "themes extend each other in a circle at {}",
+    ProblemUnknownText => "there is no text with this name",
+    ProblemBadGaps => "must have the same gaps as the English text: {}",
+    ProblemUnknownLanguage => "there is no language pack called {}",
+    DetailBool => "true or false",
+    DetailWholeNumber => "a whole number",
+    DetailNumber => "a number",
+    DetailQuotedText => "text in quotes",
+    DetailTextList => "a list of texts",
+    DetailTable => "a table",
+    DetailThemeName => "a theme name",
+    DetailNoSuchFile => "no such file",
+    DetailNotAFile => "not a regular file",
+    DetailTooLarge => "larger than 1 MiB",
+    DetailNotUtf8 => "not UTF-8 text",
+    DetailTooDeep => "nested too deeply",
+    DetailOtherValue => "another kind of value",
+    DetailRange => "from {} to {}",
+    LayerDefault => "default",
+    LayerMode => "mode",
+    LayerUser => "user",
+    LayerMachine => "machine",
+    LayerRemote => "remote",
+    LayerProject => "project",
+    LayerFolder => "folder",
+    LayerLanguage => "programming language",
 
     DoNew => "New file",
     DoOpen => "Open file",
@@ -270,15 +327,86 @@ texts! {
     DoReport => "Startup report",
     DoAbout => "About",
 }
-/// Puts `values` in place of each `{}`.
-pub fn fill(key: Key, values: &[&str]) -> String {
-    let mut parts = text(key).split("{}");
-    let mut out = parts.next().unwrap_or_default().to_owned();
-    for (n, part) in parts.enumerate() {
-        out.push_str(values.get(n).unwrap_or(&""));
-        out.push_str(part);
+
+thread_local! {
+    /// The pack in use. Only the thread of the window puts words on the screen.
+    static PACK: RefCell<Option<Arc<Language>>> = const { RefCell::new(None) };
+}
+
+/// Puts a language pack into use for the texts that follow; `None` is English.
+pub fn install(pack: Option<Arc<Language>>) {
+    PACK.set(pack);
+}
+
+/// What a language pack may replace.
+pub fn known() -> Vec<Known<'static>> {
+    let known = |&(key, name, english): &(Key, &'static str, &'static str)| Known {
+        key: name,
+        english,
+        counted: one(key).is_some(),
+    };
+    Key::ALL.iter().map(known).collect()
+}
+
+/// Texts of packs live as long as the program, like the English ones, and each only
+/// once however often a pack is read again.
+fn kept(text: &str) -> &'static str {
+    static KEPT: Mutex<BTreeSet<&str>> = Mutex::new(BTreeSet::new());
+    let mut all = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some(&old) = all.get(text) {
+        return old;
     }
-    out
+    let new: &'static str = Box::leak(text.into());
+    all.insert(new);
+    new
+}
+
+pub fn text(key: Key) -> &'static str {
+    let pack = PACK.with_borrow(|pack| pack.as_ref()?.text(key as usize).map(kept));
+    pack.unwrap_or_else(|| key.english())
+}
+
+/// Puts `values` in place of each `{}`, or `{n}` for the `n`th one.
+fn put(text: &str, values: &[&str]) -> String {
+    let mut out = String::with_capacity(text.len());
+    let (mut next, mut rest) = (0, text);
+    while let Some(open) = rest.find('{') {
+        let (before, after) = rest.split_at(open);
+        out.push_str(before);
+        let gap = after[1..].find('}').map(|close| (&after[1..=close], &after[close + 2..]));
+        // Anything else in braces stays as it is.
+        match gap.filter(|g| gaps(&after[..g.0.len() + 2]).is_some_and(|g| g != 0)) {
+            Some((number, tail)) => {
+                let n = number.parse().unwrap_or_else(|_| {
+                    next += 1;
+                    next - 1
+                });
+                out.push_str(values.get(n).unwrap_or(&""));
+                rest = tail;
+            }
+            None => {
+                out.push('{');
+                rest = &after[1..];
+            }
+        }
+    }
+    out + rest
+}
+
+pub fn fill(key: Key, values: &[&str]) -> String {
+    put(text(key), values)
+}
+
+/// A text whose wording depends on `count`.
+pub fn plural_with(key: Key, count: usize, values: &[&str]) -> String {
+    let pack = PACK.with_borrow(|pack| pack.as_ref()?.counted(key as usize, count as u64).map(kept));
+    let english = || one(key).filter(|_| count == 1).unwrap_or(key.english());
+    put(pack.unwrap_or_else(english), values)
+}
+
+/// The same, for a text whose only value is the number.
+pub fn plural(key: Key, count: usize) -> String {
+    plural_with(key, count, &[&count.to_string()])
 }
 
 /// What went wrong, for the status line.
@@ -318,13 +446,48 @@ fn kind(kind: ProblemKind) -> Key {
         ProblemKind::UnknownColor => Key::ProblemUnknownColor,
         ProblemKind::UnknownTheme => Key::ProblemUnknownTheme,
         ProblemKind::ThemeLoop => Key::ProblemThemeLoop,
+        ProblemKind::UnknownText => Key::ProblemUnknownText,
+        ProblemKind::BadGaps => Key::ProblemBadGaps,
+        ProblemKind::UnknownLanguage => Key::ProblemUnknownLanguage,
     }
+}
+
+fn detail(detail: &Detail) -> String {
+    let key = match detail {
+        Detail::None => return String::new(),
+        // Syntax errors come with a drawing of the place below the first line.
+        Detail::Text(words) => return words.lines().next().unwrap_or_default().to_owned(),
+        Detail::Range(least, most) => return fill(Key::DetailRange, &[least, most]),
+        Detail::Layer(layer) => match layer {
+            Layer::Default => Key::LayerDefault,
+            Layer::Mode => Key::LayerMode,
+            Layer::User => Key::LayerUser,
+            Layer::Machine => Key::LayerMachine,
+            Layer::Remote => Key::LayerRemote,
+            Layer::Project => Key::LayerProject,
+            Layer::Folder => Key::LayerFolder,
+            Layer::Language => Key::LayerLanguage,
+        },
+        Detail::Bool => Key::DetailBool,
+        Detail::WholeNumber => Key::DetailWholeNumber,
+        Detail::Number => Key::DetailNumber,
+        Detail::QuotedText => Key::DetailQuotedText,
+        Detail::TextList => Key::DetailTextList,
+        Detail::Table => Key::DetailTable,
+        Detail::ThemeName => Key::DetailThemeName,
+        Detail::NoSuchFile => Key::DetailNoSuchFile,
+        Detail::NotAFile => Key::DetailNotAFile,
+        Detail::TooLarge => Key::DetailTooLarge,
+        Detail::NotUtf8 => Key::DetailNotUtf8,
+        Detail::TooDeep => Key::DetailTooDeep,
+        Detail::OtherValue => Key::DetailOtherValue,
+    };
+    text(key).into()
 }
 
 /// A problem in a configuration file, on one line.
 pub fn problem(p: &Problem) -> String {
-    // Syntax errors come with a drawing of the place below the first line.
-    let mut out = fill(kind(p.kind), &[p.detail.lines().next().unwrap_or_default()]);
+    let mut out = fill(kind(p.kind), &[&detail(&p.detail)]);
     if let Some(name) = &p.suggestion {
         out = fill(Key::ProblemHint, &[&out, name]);
     }
@@ -350,6 +513,11 @@ mod tests {
     fn values_fill_the_gaps() {
         assert_eq!(fill(Key::Position, &["3", "14"]), "Line 3, column 14");
         assert_eq!(fill(Key::Ready, &["unused"]), "Ready");
+        assert_eq!(put("{1} of {0} {x} }{", &["a", "b"]), "b of a {x} }{");
+        assert_eq!(
+            (plural(Key::Matches, 1), plural(Key::Matches, 2)),
+            ("1 match".into(), "2 matches".into())
+        );
         // A value that looks like a gap is left alone.
         assert_eq!(error("{}.txt", &Error::NotAFile), "{}.txt: this is not a regular file");
     }

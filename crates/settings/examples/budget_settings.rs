@@ -2,7 +2,8 @@
 //! `run <ID> <dir>`. Each ID works in its own folder under `<dir>`.
 
 use editor_settings::{
-    Keymap, KeymapSources, Kind, Platform, Schema, Setting, Settings, Sources, Theme, Token, Value,
+    Keymap, KeymapSources, Kind, Known, Language, Platform, Schema, Setting, Settings, Sources, Theme, Token,
+    Value,
 };
 use std::{
     error::Error,
@@ -14,7 +15,9 @@ use std::{
     time::{Duration, Instant, SystemTime},
 };
 
-const IDS: [&str; 5] = ["L-01", "L-02", "L-03", "L-04", "L-05"];
+const IDS: [&str; 6] = ["L-01", "L-02", "L-03", "L-04", "L-05", "L-15"];
+/// Texts of the program, with room to grow: the window has about 280.
+const TEXTS: usize = 600;
 /// Component settings, as if a number of components were installed.
 const EXTRA: usize = 160;
 /// The setting changed live; only the user and mode layers hold it.
@@ -98,6 +101,20 @@ fn keymap_sources(dir: &Path) -> KeymapSources {
     }
 }
 
+/// Keys and English texts, as a program would declare them; every eighth is counted.
+fn texts() -> Vec<(String, String)> {
+    (0..TEXTS).map(|i| (format!("SomeText{i}"), format!("Some words about {{}} and number {i}"))).collect()
+}
+
+fn known(texts: &[(String, String)]) -> Vec<Known<'_>> {
+    let all = texts.iter().enumerate();
+    all.map(|(i, (key, english))| Known { key, english, counted: i % 8 == 0 }).collect()
+}
+
+fn load_language(dir: &Path, texts: &[(String, String)]) -> editor_settings::LoadedLanguage {
+    Language::load("xx", dir, Some(&dir.join("cache/language.bin")), &known(texts))
+}
+
 fn prepare(id: &str, dir: &Path) -> Outcome<()> {
     let _ = fs::remove_dir_all(dir.join("cache"));
     match id {
@@ -144,6 +161,21 @@ fn prepare(id: &str, dir: &Path) -> Outcome<()> {
             let loaded = Theme::load("mine", Some(dir), Some(&dir.join("cache/theme.bin")));
             check(loaded.problems.is_empty(), "the prepared theme has problems")?;
         }
+        "L-15" => {
+            let texts = texts();
+            let mut pack = String::from("language = \"pl\"\n[text]\n");
+            for (i, (key, _)) in texts.iter().enumerate() {
+                let text = format!("Jakieś dłuższe słowa o {{}} i liczbie {i}, żeby było więcej");
+                if i % 8 == 0 {
+                    writeln!(pack, "{key} = {{ one = \"{text}\", few = \"{text}\", other = \"{text}\" }}")?;
+                } else {
+                    writeln!(pack, "{key} = \"{text}\"")?;
+                }
+            }
+            write(&dir.join("xx.toml"), &pack)?;
+            let loaded = load_language(dir, &texts);
+            check(loaded.language.is_some() && loaded.problems.is_empty(), "the pack has problems")?;
+        }
         _ => return Err("unknown id".into()),
     }
     Ok(())
@@ -188,6 +220,14 @@ fn run(id: &str, dir: &Path) -> Outcome<u128> {
             let loaded = black_box(Theme::load("mine", Some(dir), Some(&cache)));
             let time = start.elapsed();
             check(loaded.from_cache && loaded.problems.is_empty(), "the theme did not load from cache")?;
+            time.as_nanos()
+        }
+        "L-15" => {
+            let texts = texts();
+            let start = Instant::now();
+            let loaded = black_box(load_language(dir, &texts));
+            let time = start.elapsed();
+            check(loaded.from_cache && loaded.problems.is_empty(), "the pack did not load from cache")?;
             time.as_nanos()
         }
         _ => return Err("unknown id".into()),

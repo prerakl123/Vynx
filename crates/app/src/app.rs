@@ -16,7 +16,7 @@ use crate::{
     paint::{Columns, Line, Painter},
     paths::Paths,
     report::Report,
-    strings::{Key, error, fill, text},
+    strings::{self, Key, error, fill, text},
     theme::Theme,
     ui::{CursorUi, DividerUi, PaneUi, RowUi, Shell, TabUi},
 };
@@ -347,6 +347,7 @@ impl App {
         ui.set_list_lines(lines.list.model.clone().into());
         ui.set_result_lines(lines.results.model.clone().into());
         ui.set_next_keys(lines.next_keys.model.clone().into());
+        strings::install(setup.applied.language.clone());
         setup::set_labels(ui);
 
         let Setup {

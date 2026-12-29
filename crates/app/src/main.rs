@@ -89,14 +89,13 @@ fn temporary_dir() -> PathBuf {
     env::temp_dir().join(format!("{}-{}", NAME.to_lowercase(), std::process::id()))
 }
 
-/// Opens the recovery folder, or a temporary one with a warning for the status line.
-fn open_recovery(wanted: Option<&Path>) -> Result<(Recovery, Option<String>), Box<dyn Error>> {
+/// Opens the recovery folder, or a temporary one that the status line must mention.
+fn open_recovery(wanted: Option<&Path>) -> Result<(Recovery, Option<PathBuf>), Box<dyn Error>> {
     if let Some(Ok(recovery)) = wanted.map(Recovery::open) {
         return Ok((recovery, None));
     }
     let dir = temporary_dir();
-    let warning = fill(Key::RecoveryElsewhere, &[&dir.to_string_lossy()]);
-    Ok((Recovery::open(dir)?, Some(warning)))
+    Ok((Recovery::open(&dir)?, Some(dir)))
 }
 
 /// Takes the first folder out of the files.
@@ -138,7 +137,7 @@ fn run(mut options: Options, began: Instant) -> Result<(), Box<dyn Error>> {
         None if options.script => temporary.join("recovery"),
         None => paths.recovery(),
     };
-    let (recovery, warning) =
+    let (recovery, elsewhere) =
         watch.step(&mut steps, Key::StepRecovery, false, || open_recovery(Some(&wanted)))?;
     let ui = watch.step(&mut steps, Key::StepWindow, false, ui::Shell::new)?;
     if options.script {
@@ -166,7 +165,8 @@ fn run(mut options: Options, began: Instant) -> Result<(), Box<dyn Error>> {
     };
     let app = App::start(&ui, setup);
     app.borrow_mut().report.add(Key::StepConnect, from, began.elapsed(), false);
-    if let Some(warning) = warning {
+    if let Some(dir) = elsewhere {
+        let warning = fill(Key::RecoveryElsewhere, &[&dir.to_string_lossy()]);
         app.borrow_mut().warn(warning);
     }
     let script = options.script.then(|| script::start(&app, began));

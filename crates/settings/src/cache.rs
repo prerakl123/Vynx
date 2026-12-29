@@ -4,6 +4,7 @@
 //! form. It is only ever an optimisation: anything unexpected in it (cut short,
 //! changed bytes, another version) makes it count as absent.
 
+use crate::Detail;
 use std::{
     fs::{self, File, Metadata},
     io::{self, Read, Write},
@@ -13,7 +14,7 @@ use std::{
 
 const MAGIC: &[u8; 4] = b"CFGC";
 /// Raise this when the layout or the meaning of anything stored changes.
-const VERSION: u32 = 1;
+const VERSION: u32 = 2;
 /// Larger configuration files are refused.
 pub(crate) const MAX_SOURCE: u64 = 1 << 20;
 const MAX_CACHE: u64 = 64 << 20;
@@ -135,26 +136,27 @@ impl Stamp {
 pub(crate) enum Content {
     Absent,
     Text(Vec<u8>),
-    Failed(String),
+    Failed(Detail),
 }
 
 pub(crate) fn read_source(path: &Path) -> Content {
-    let read = || -> io::Result<Vec<u8>> {
+    let read = || -> io::Result<std::result::Result<Vec<u8>, Detail>> {
         // Checked before opening, because opening a pipe can wait forever.
         if !fs::metadata(path)?.is_file() {
-            return Err(io::Error::other("not a regular file"));
+            return Ok(Err(Detail::NotAFile));
         }
         let mut data = Vec::new();
         File::open(path)?.take(MAX_SOURCE + 1).read_to_end(&mut data)?;
         if data.len() as u64 > MAX_SOURCE {
-            return Err(io::Error::other("larger than 1 MiB"));
+            return Ok(Err(Detail::TooLarge));
         }
-        Ok(data)
+        Ok(Ok(data))
     };
     match read() {
-        Ok(data) => Content::Text(data),
+        Ok(Ok(data)) => Content::Text(data),
+        Ok(Err(reason)) => Content::Failed(reason),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Content::Absent,
-        Err(e) => Content::Failed(e.to_string()),
+        Err(e) => Content::Failed(e.to_string().into()),
     }
 }
 

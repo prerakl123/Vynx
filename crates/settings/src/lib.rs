@@ -4,14 +4,16 @@
 //!   files, answers queries and changes the user's file.
 //! - [`Keymap`] maps key sequences to command names.
 //! - [`Theme`] gives colours to meaning-based names.
+//! - [`Language`] replaces the texts of the program with those of a pack.
 //!
-//! All three keep a compiled cache of their files, and none of them fails to load:
+//! All of them keep a compiled cache of their files, and none of them fails to load:
 //! whatever is wrong is reported as a [`Problem`] and left out. Every directory is
 //! passed in by the caller.
 
 mod builtin;
 mod cache;
 mod keymap;
+mod language;
 mod problem;
 mod schema;
 mod settings;
@@ -21,7 +23,8 @@ mod write;
 
 pub use cache::Cost;
 pub use keymap::{Binding, Chord, Conflict, Key, Keymap, KeymapSources, Lookup, Platform, When};
-pub use problem::{Problem, ProblemKind};
+pub use language::{Form, Known, Language, LoadedLanguage, gaps};
+pub use problem::{Detail, Problem, ProblemKind};
 pub use schema::{Kind, Layer, Layers, RegisterError, Schema, Setting};
 pub use settings::{Context, Explanation, LayerValue, Settings, Sources};
 pub use theme::{Appearance, Color, ContrastIssue, LoadedTheme, Theme, Token};

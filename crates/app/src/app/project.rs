@@ -6,7 +6,7 @@ use super::{
     files::{Spot, name_of},
     list::{Row, cut},
 };
-use crate::strings::{Key, fill, text};
+use crate::strings::{Key, fill, plural, plural_with, text};
 use editor_search::{Batch, Cancel, Error, FileMatches, LineMatch, Options, Pattern, Summary, search_files};
 use editor_text::Text;
 use std::{
@@ -199,18 +199,18 @@ impl App {
         }
         let count = |f: &FileMatches| f.lines.iter().map(|l| l.ranges.len()).sum::<usize>();
         let matches: usize = r.files.iter().map(count).sum();
-        let (matches, files) = (matches.to_string(), r.files.len().to_string());
-        let Some(summary) = r.summary else { return fill(Key::Searching, &[&matches]) };
+        let files = plural(Key::ListCount, r.files.len());
+        let Some(summary) = r.summary else { return plural(Key::Searching, matches) };
         let note = if summary.found == 0 {
             text(Key::NoMatches).into()
         } else if summary.capped {
-            fill(Key::FoundMany, &[&summary.found.to_string(), &files])
+            plural_with(Key::FoundMany, summary.found, &[&summary.found.to_string(), &files])
         } else {
-            fill(Key::FoundIn, &[&summary.found.to_string(), &files])
+            fill(Key::FoundIn, &[&plural(Key::Matches, summary.found), &files])
         };
         match summary.problems {
             0 => note,
-            n => fill(Key::SomeUnread, &[&note, &n.to_string()]),
+            n => plural_with(Key::SomeUnread, n, &[&note, &n.to_string()]),
         }
     }
 

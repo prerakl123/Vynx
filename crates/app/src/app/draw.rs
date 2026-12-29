@@ -9,7 +9,7 @@ use crate::{
     NAME,
     config::{CursorStyle, Numbers},
     paint::{Columns, Look},
-    strings::{Key, fill},
+    strings::{Key, fill, plural},
     ui::{CursorUi, DividerUi, PaneUi, RowUi, Shell, TabUi},
 };
 use editor_search::Cancel;
@@ -463,7 +463,7 @@ impl App {
             let mut position = fill(Key::Position, &[&(line + 1).to_string(), &(column + 1).to_string()]);
             let count = self.work.focused().2.selections().len();
             if count > 1 {
-                position = format!("{}   {position}", fill(Key::Cursors, &[&count.to_string()]));
+                position = format!("{}   {position}", plural(Key::Cursors, count));
             }
             ui.set_position(position.into());
         }

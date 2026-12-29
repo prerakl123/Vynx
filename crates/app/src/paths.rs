@@ -93,6 +93,15 @@ impl Paths {
         self.cache.join("keys")
     }
 
+    /// Display language packs.
+    pub fn languages(&self) -> PathBuf {
+        self.config.join("languages")
+    }
+
+    pub fn language_cache(&self) -> PathBuf {
+        self.cache.join("language")
+    }
+
     pub fn theme_cache(&self) -> PathBuf {
         self.cache.join("theme")
     }

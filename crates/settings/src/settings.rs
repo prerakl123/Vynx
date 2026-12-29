@@ -1,7 +1,7 @@
 //! The layered settings of one window.
 
 use crate::{
-    Cost, Error, Kind, Layer, Problem, ProblemKind, Result, Schema, Setting, Value,
+    Cost, Detail, Error, Kind, Layer, Problem, ProblemKind, Result, Schema, Setting, Value,
     cache::{self, Content, Packed, Reader, Unit, Writer},
     problem::nearest,
     schema::RegisterError,
@@ -222,9 +222,9 @@ impl Settings {
         for (i, (slot, file)) in self.slots.iter().zip(&self.files).enumerate() {
             let depth = slot.folder.map_or(0, |f| self.sources.folders[f].0.components().count());
             for entry in &file.data.entries {
-                let reject = |kind, detail: &str| (i, Problem::new(entry.line, &*entry.name, kind, detail));
+                let reject = |kind, detail: Detail| (i, Problem::new(entry.line, &*entry.name, kind, detail));
                 let Some(setting) = self.schema.get(&entry.name) else {
-                    self.rejected.push(reject(ProblemKind::UnknownSetting, ""));
+                    self.rejected.push(reject(ProblemKind::UnknownSetting, Detail::None));
                     continue;
                 };
                 let language = entry.language.is_some();
@@ -234,12 +234,12 @@ impl Settings {
                     || (language && !setting.layers.contains(Layer::Language))
                 {
                     let layer = if language { Layer::Language } else { slot.layer };
-                    self.rejected.push(reject(ProblemKind::NotAllowedHere, layer.name()));
+                    self.rejected.push(reject(ProblemKind::NotAllowedHere, Detail::Layer(layer)));
                 } else if setting.needs_trust && slot.layer.from_project() && !self.trusted {
-                    self.rejected.push(reject(ProblemKind::NeedsTrust, ""));
+                    self.rejected.push(reject(ProblemKind::NeedsTrust, Detail::None));
                 } else {
                     match setting.kind.check(&entry.value) {
-                        Err((kind, detail)) => self.rejected.push(reject(kind, &detail)),
+                        Err((kind, detail)) => self.rejected.push(reject(kind, detail)),
                         Ok(value) => self.index.entry(entry.name.clone()).or_default().push(Candidate {
                             rank: (language, slot.layer, depth, i),
                             language: entry.language.clone(),

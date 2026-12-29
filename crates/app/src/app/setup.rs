@@ -5,7 +5,7 @@ use super::{App, Message, Question, Travel};
 use crate::{
     config::{self, Applied, Autosave, Change, Prefs},
     paint::Style,
-    strings::{self, Key, fill, text},
+    strings::{self, Key, fill, plural_with, text},
     theme::{Color, Theme},
     ui::{Colors, Labels, Shell},
 };
@@ -102,10 +102,29 @@ impl App {
             self.show_theme(self.applied.theme.clone());
         }
         self.restyle();
+        if self.applied.language != old.language {
+            self.speak(old.problems == self.applied.problems);
+        }
         if self.applied.problems != old.problems {
             self.tell_problems();
         }
         self.ask_for_trust();
+    }
+
+    /// Says everything again, in another language.
+    fn speak(&mut self, quiet: bool) {
+        strings::install(self.applied.language.clone());
+        if let Some(ui) = self.ui.upgrade() {
+            set_labels(&ui);
+        }
+        // Texts made earlier would stay in the old one.
+        self.close_list();
+        if let Some(question) = self.question.take() {
+            self.ask(question);
+        }
+        if quiet {
+            self.status = text(Key::Ready).into();
+        }
     }
 
     /// Takes over font and size. Lines are laid out again only if something changed.
@@ -137,7 +156,7 @@ impl App {
             let first = strings::problem(first);
             self.status = match all.len() {
                 1 => first,
-                n => fill(Key::MoreProblems, &[&first, &(n - 1).to_string()]),
+                n => plural_with(Key::MoreProblems, n - 1, &[&first, &(n - 1).to_string()]),
             };
         }
     }

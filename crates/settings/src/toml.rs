@@ -2,7 +2,7 @@
 
 use crate::{
     cache::{Content, Reader, Writer},
-    problem::{Problem, ProblemKind},
+    problem::{Detail, Problem, ProblemKind},
 };
 use std::ops::Range;
 use toml_edit::{Document, Item, TableLike, Value as TomlValue};
@@ -171,7 +171,7 @@ fn check_depth(text: &str, lines: &Lines) -> Result<(), Problem> {
             _ => {}
         }
         if brackets > MAX_DEPTH || dots > MAX_DEPTH {
-            return Err(Problem::new(lines.at(i), "", ProblemKind::Syntax, "nested too deeply"));
+            return Err(Problem::new(lines.at(i), "", ProblemKind::Syntax, Detail::TooDeep));
         }
         i += 1;
     }
@@ -207,7 +207,7 @@ fn walk(
         path.push(name.to_owned());
         if path.len() > MAX_DEPTH {
             let line = lines.at(key.start);
-            return Err(Problem::new(line, "", ProblemKind::Syntax, "name is nested too deeply"));
+            return Err(Problem::new(line, "", ProblemKind::Syntax, Detail::TooDeep));
         }
         if let Some(inner) = item.as_table_like() {
             walk(inner, path, lines, out)?;
@@ -229,10 +229,10 @@ fn walk(
 pub(crate) fn text_of(content: &Content) -> Result<Option<&str>, Problem> {
     match content {
         Content::Absent => Ok(None),
-        Content::Failed(e) => Err(Problem::new(0, "", ProblemKind::Unreadable, e.as_str())),
+        Content::Failed(e) => Err(Problem::new(0, "", ProblemKind::Unreadable, e.clone())),
         Content::Text(data) => match std::str::from_utf8(data) {
             Ok(text) => Ok(Some(text.strip_prefix('\u{feff}').unwrap_or(text))),
-            Err(_) => Err(Problem::new(0, "", ProblemKind::Unreadable, "not UTF-8 text")),
+            Err(_) => Err(Problem::new(0, "", ProblemKind::Unreadable, Detail::NotUtf8)),
         },
     }
 }

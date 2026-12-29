@@ -10,7 +10,7 @@ use crate::{
     config::Change,
     keys,
     paths::project_settings,
-    strings::{self, Key, fill, text},
+    strings::{self, Key, fill, plural, text},
     ui::{LineUi, PartUi},
 };
 use editor_search::{Batch, Cancel, Finder, Frecency, Options, Summary, list_files};
@@ -636,13 +636,13 @@ impl App {
         let note = if let Some(e) = files.failed.as_ref().filter(|_| project) {
             fill(Key::ListFailed, &[e])
         } else if project && files.listing.is_some() && !files.complete {
-            fill(Key::ListLoading, &[&files.count.to_string()])
+            plural(Key::ListLoading, files.count)
         } else if list.kind == Kind::Problems && list.items.is_empty() {
             text(Key::NoProblems).into()
         } else if list.kind != Kind::Line && list.found.is_empty() && files.matching.is_none() {
             text(Key::ListNone).into()
         } else if project {
-            fill(Key::ListCount, &[&files.count.to_string()])
+            plural(Key::ListCount, files.count)
         } else if paths {
             text(Key::NoProject).into()
         } else {

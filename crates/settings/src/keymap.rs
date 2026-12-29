@@ -1,7 +1,7 @@
 //! Key sequences to command names: a base preset with the user's changes on top.
 
 use crate::{
-    Cost, Problem, ProblemKind,
+    Cost, Detail, Problem, ProblemKind,
     cache::{self, Content, Packed, Reader, Unit, Writer},
     toml::{self, Lines},
 };
@@ -337,7 +337,7 @@ fn read_entries(text: &str, file: &mut File) {
         for (line, table) in tables {
             match table {
                 Some(table) => read_entry(name == "unbind", table, line, file),
-                None => file.problems.push(Problem::new(line, name, ProblemKind::WrongType, "a table")),
+                None => file.problems.push(Problem::new(line, name, ProblemKind::WrongType, Detail::Table)),
             }
         }
     }
@@ -358,7 +358,7 @@ fn read_entry(unbind: bool, table: &dyn TableLike, line: u32, file: &mut File) {
         *slot = item.as_str().map(str::to_owned);
         if slot.is_none() {
             // A half-understood entry could do something that was not asked for.
-            file.problems.push(Problem::new(line, name, ProblemKind::WrongType, "text in quotes"));
+            file.problems.push(Problem::new(line, name, ProblemKind::WrongType, Detail::QuotedText));
             return;
         }
     }
@@ -451,7 +451,7 @@ impl Keymap {
             // Without shortcuts the editor would be unusable.
             if !*user && !path.as_os_str().is_empty() && map.bindings.is_empty() {
                 if unit.stamp.is_none() {
-                    let mut problem = Problem::new(0, "", ProblemKind::Unreadable, "no such file");
+                    let mut problem = Problem::new(0, "", ProblemKind::Unreadable, Detail::NoSuchFile);
                     problem.file = path.to_path_buf();
                     map.problems.push(problem);
                 }
