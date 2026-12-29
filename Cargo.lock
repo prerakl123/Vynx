@@ -116,6 +116,9 @@ name = "editor-terminal"
 version = "0.0.0"
 dependencies = [
  "alacritty_terminal",
+ "libc",
+ "tempfile",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

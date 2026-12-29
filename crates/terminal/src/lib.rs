@@ -8,12 +8,16 @@
 
 mod filter;
 mod input;
+mod pty;
 mod screen;
 mod snapshot;
+mod terminal;
 
 pub use input::{Key, Mods, MouseButton, MouseEvent, MouseKind, MouseMode};
+pub use pty::{CommandLine, default_shell};
 pub use screen::{Config, Event, Modes, Screen, Scroll, SelectionKind, Side};
 pub use snapshot::{Attrs, Cell, Color, Cursor, CursorShape, Extra, Snapshot};
+pub use terminal::{Closing, Exit, Options, Terminal};
 
 /// Size in character cells. Cell size in pixels is only passed on to programs.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

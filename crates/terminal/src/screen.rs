@@ -62,6 +62,8 @@ pub enum Event {
         primary: bool,
         text: String,
     },
+    /// The program ended; all its output has been read.
+    Exited(crate::Exit),
 }
 
 /// What the program has switched on, as far as a caller needs to know.
