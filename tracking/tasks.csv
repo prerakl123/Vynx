@@ -13,7 +13,7 @@ T-011,M1,"Text buffer, undo and crash-safe recovery",done,D-003 D-048 D-049 D-05
 T-012,M1,Editor view with multiple cursors and splits,todo,D-005,
 T-013,M1,"Settings schema, layers, cache and settings screen",doing,D-014 D-015 D-052 D-053 D-054,"Engine done: 415832a on feature/m1-settings; all limits L-01 to L-05 met. Left: the screen (needs T-038), live file watching, performance presets"
 T-014,M1,Benchmarks and automatic budget checks,done,D-016 D-017 D-051,"a5593ba on feature/m1-budget-checks; instruction counts checked on every push. Memory and nightly timings on fixed hardware wait for the app and T-022"
-T-015,M1,"Keymaps, themes, search, terminal and startup report",doing,D-016,"Keymap and theme loading done: 29bcd48 on feature/m1-settings. Left: search, terminal, startup report, other keymap presets"
+T-015,M1,"Keymaps, themes, search, terminal and startup report",doing,D-016 D-055 D-056,"Keymap and theme loading: 29bcd48 on feature/m1-settings. Search engine: a732434 on feature/m1-search. Left: terminal (in progress), startup report, other keymap presets, search in the window"
 T-016,M2,"Component format, manager, signing and offline install",todo,D-010 D-011,
 T-017,M2,LSP client with memory ceilings and restart,todo,D-010,
 T-018,M2,"Python parts: mapping, grammar, indexer, ty and Ruff",todo,D-013 D-022,
