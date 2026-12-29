@@ -25,7 +25,7 @@ T-023,M5,"Accessibility review, stable interfaces, signed updates and docs",todo
 T-024,M0,Test Slint panels around our own text surface in one window,done,D-040,feature/m0-ui-toolkit at 60318c0ace
 T-025,M0,Measure PyCharm and Zed with the same project,doing,D-034,PyCharm sizes done; memory with a project needs the owner to accept its licence. Zed needs a GPU driver
 T-026,M1,"Cursor motion, soft blink, scrolling and motion settings",doing,D-025 D-026,"Soft blink, glide, smooth scrolling and the off switch: aa891a3. Left: other cursor shapes, stretch, and following the system reduced-motion setting"
-T-027,M1,Engine command line with JSON output for scripts and agents,doing,D-028,In progress on feature/m1-command-line
+T-027,M1,Engine command line with JSON output for scripts and agents,done,D-028 D-063 D-064,"e3b4feb on feature/m1-command-line; tested on Linux, hosted Windows and macOS tests still to run. Its serve mode is not the final remote protocol (D-002). Default folders and showing or restoring journals come later"
 T-028,M2,Import assistant: VS Code family and JetBrains first,todo,D-031,I-03
 T-029,M2,Installers and uninstallers with clean-machine tests on three systems,todo,D-032 D-033,I-01 and I-02
 T-030,M3,"Agent panel (ACP) with review, checkpoints and permissions",todo,D-028 D-029,G-01 and G-02
