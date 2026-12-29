@@ -185,6 +185,12 @@ impl Document {
         self.buffer.revision()
     }
 
+    /// Names the current content. A new edit gives a new name, and undo and redo return
+    /// to earlier ones, so cursors can be remembered for each.
+    pub fn content_id(&self) -> u64 {
+        self.buffer.state()
+    }
+
     pub fn has_unsaved_changes(&self) -> bool {
         self.saved_state != Some(self.buffer.state())
     }

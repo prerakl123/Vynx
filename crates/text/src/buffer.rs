@@ -99,6 +99,7 @@ impl Buffer {
         self.revision
     }
 
+    /// See [`crate::Document::content_id`].
     pub(crate) fn state(&self) -> u64 {
         self.state
     }
@@ -149,7 +150,7 @@ impl Buffer {
             && let Some(last) = self.undo.pop_back()
         {
             self.undo_memory -= last.memory;
-            step.changes = vec![joined];
+            step.changes = joined;
             step.before = last.before;
         }
         step.memory = step.changes.iter().map(|c| c.removed.memory() + c.inserted.memory()).sum();
@@ -223,10 +224,26 @@ fn invert(changes: &[Change]) -> Vec<Change> {
 }
 
 /// Combines a typed character or a single deletion with the step before it, or
-/// returns `None` when it should be a new step.
-fn join(last: &Step, changes: &[Change]) -> Result<Option<Change>> {
-    let ([a], [b]) = (last.changes.as_slice(), changes) else { return Ok(None) };
-    if b.removed.is_empty() && !a.inserted.is_empty() && b.start == a.start + a.inserted.len() {
+/// returns `None` when it should be a new step. With several cursors, every one of
+/// them must continue its own change.
+fn join(last: &Step, changes: &[Change]) -> Result<Option<Vec<Change>>> {
+    if last.changes.len() != changes.len() {
+        return Ok(None);
+    }
+    let (mut added, mut removed) = (0, 0);
+    let mut out = Vec::with_capacity(changes.len());
+    for (a, b) in last.changes.iter().zip(changes) {
+        let Some(joined) = join_one(a, a.start + added - removed, b)? else { return Ok(None) };
+        out.push(joined);
+        added += a.inserted.len();
+        removed += a.removed.len();
+    }
+    Ok(Some(out))
+}
+
+/// `now` is where `a` starts in the text that `b` refers to.
+fn join_one(a: &Change, now: usize, b: &Change) -> Result<Option<Change>> {
+    if b.removed.is_empty() && !a.inserted.is_empty() && b.start == now + a.inserted.len() {
         let end = a.inserted.len();
         let previous = a.inserted.bytes(end - 1..end)?[0];
         let next = b.inserted.bytes(0..1)?[0];
@@ -239,10 +256,11 @@ fn join(last: &Step, changes: &[Change]) -> Result<Option<Change>> {
         return Ok(Some(Change { start: a.start, removed: a.removed.clone(), inserted }));
     }
     if a.inserted.is_empty() && b.inserted.is_empty() {
-        if b.start + b.removed.len() == a.start {
-            return Ok(Some(Change { start: b.start, removed: b.removed.concat(&a.removed)?, ..b.clone() }));
+        if b.start + b.removed.len() == now {
+            let removed = b.removed.concat(&a.removed)?;
+            return Ok(Some(Change { start: a.start - b.removed.len(), removed, inserted: Text::default() }));
         }
-        if b.start == a.start {
+        if b.start == now {
             return Ok(Some(Change { removed: a.removed.concat(&b.removed)?, ..a.clone() }));
         }
     }

@@ -202,3 +202,40 @@ fn positions_follow_edits() {
     let undone = b.undo().unwrap().unwrap().changes;
     assert_eq!(map_position(&undone, 9, true), 8);
 }
+
+#[test]
+fn several_cursors_share_undo_steps() {
+    let mut b = Buffer::new("one\ntwo\n".into());
+    for (n, c) in "ab c".char_indices() {
+        // Both cursors move by their own text and by what was typed before them.
+        b.edit(vec![Edit::new(3 + n..3 + n, c), Edit::new(7 + 2 * n..7 + 2 * n, c)], EditKind::Typing)
+            .unwrap();
+    }
+    assert_eq!(content(&b), "oneab c\ntwoab c\n");
+    b.end_undo_step();
+    for n in 0..3 {
+        let edits = vec![Edit::new(6 - n..7 - n, ""), Edit::new(14 - 2 * n..15 - 2 * n, "")];
+        b.edit(edits, EditKind::Typing).unwrap();
+    }
+    assert_eq!(content(&b), "onea\ntwoa\n");
+    for expected in ["oneab c\ntwoab c\n", "oneab \ntwoab \n", "one\ntwo\n"] {
+        b.undo().unwrap().unwrap();
+        assert_eq!(content(&b), expected);
+    }
+    while b.redo().unwrap().is_some() {}
+    assert_eq!(content(&b), "onea\ntwoa\n");
+}
+
+#[test]
+fn undo_and_redo_return_to_named_content() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut document = Document::new(&Recovery::open(dir.path()).unwrap());
+    let empty = document.content_id();
+    document.edit(vec![Edit::new(0..0, "a")], EditKind::Step).unwrap();
+    let a = document.content_id();
+    assert_ne!(a, empty);
+    document.undo().unwrap();
+    assert_eq!(document.content_id(), empty);
+    document.redo().unwrap();
+    assert_eq!(document.content_id(), a);
+}
