@@ -29,10 +29,33 @@ pub struct Divider {
     pub area: Rect,
 }
 
-enum Node {
-    Pane(PaneId),
-    Split { axis: Axis, ratio: f32, sides: Box<[Node; 2]> },
+/// Panes and the splits between them.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Tree<T> {
+    Pane(T),
+    /// `share` is the part of the space that the first side gets.
+    Split {
+        axis: Axis,
+        share: f32,
+        sides: Box<[Tree<T>; 2]>,
+    },
 }
+
+impl<T> Tree<T> {
+    /// The same splits with something else in each pane, in reading order.
+    pub fn map<U>(self, f: &mut impl FnMut(T) -> U) -> Tree<U> {
+        match self {
+            Tree::Pane(pane) => Tree::Pane(f(pane)),
+            Tree::Split { axis, share, sides } => {
+                let [a, b] = *sides;
+                let sides = Box::new([a.map(f), b.map(f)]);
+                Tree::Split { axis, share: fair(share), sides }
+            }
+        }
+    }
+}
+
+type Node = Tree<PaneId>;
 
 /// Never empty; one pane always has the focus.
 pub struct Layout {
@@ -43,9 +66,22 @@ pub struct Layout {
 /// Neither side of a split gets less than this part of it.
 const SMALLEST: f32 = 0.1;
 
+fn fair(share: f32) -> f32 {
+    if share.is_finite() { share.clamp(SMALLEST, 1.0 - SMALLEST) } else { 0.5 }
+}
+
 impl Layout {
     pub(crate) fn new(pane: PaneId) -> Self {
         Self { root: Node::Pane(pane), focus: pane }
+    }
+
+    /// `focus` must be in the tree.
+    pub(crate) fn from_tree(root: Tree<PaneId>, focus: PaneId) -> Self {
+        Self { root, focus }
+    }
+
+    pub fn tree(&self) -> &Tree<PaneId> {
+        &self.root
     }
 
     pub fn focus(&self) -> PaneId {
@@ -87,7 +123,7 @@ impl Layout {
             match node {
                 Node::Pane(id) if *id == old => {
                     let sides = Box::new([Node::Pane(old), Node::Pane(new)]);
-                    *node = Node::Split { axis, ratio: 0.5, sides };
+                    *node = Node::Split { axis, share: 0.5, sides };
                 }
                 Node::Pane(_) => {}
                 Node::Split { sides, .. } => sides.iter_mut().for_each(|s| walk(s, old, axis, new)),
@@ -103,10 +139,10 @@ impl Layout {
         fn walk(node: Node, pane: PaneId) -> Option<Node> {
             match node {
                 Node::Pane(id) => (id != pane).then_some(node),
-                Node::Split { axis, ratio, sides } => {
+                Node::Split { axis, share, sides } => {
                     let [a, b] = *sides;
                     match (walk(a, pane), walk(b, pane)) {
-                        (Some(a), Some(b)) => Some(Node::Split { axis, ratio, sides: Box::new([a, b]) }),
+                        (Some(a), Some(b)) => Some(Node::Split { axis, share, sides: Box::new([a, b]) }),
                         (a, b) => a.or(b),
                     }
                 }
@@ -130,22 +166,22 @@ impl Layout {
     /// Where everything goes in `area`, leaving `gap` between panes.
     pub fn arrange(&self, area: Rect, gap: f32) -> (Vec<(PaneId, Rect)>, Vec<Divider>) {
         fn walk(node: &Node, area: Rect, gap: f32, panes: &mut Vec<(PaneId, Rect)>, gaps: &mut Vec<Divider>) {
-            let (axis, ratio, sides) = match node {
+            let (axis, share, sides) = match node {
                 Node::Pane(id) => return panes.push((*id, area)),
-                Node::Split { axis, ratio, sides } => (*axis, *ratio, sides),
+                Node::Split { axis, share, sides } => (*axis, *share, sides),
             };
             let (mut a, mut rect, mut b) = (area, area, area);
             // Whole pixels, so that nothing is drawn blurred.
             match axis {
                 Axis::Right => {
-                    a.width = ((area.width - gap) * ratio).round().max(0.0);
+                    a.width = ((area.width - gap) * share).round().max(0.0);
                     rect.x += a.width;
                     rect.width = gap;
                     b.x = rect.x + gap;
                     b.width = (area.width - gap - a.width).max(0.0);
                 }
                 Axis::Down => {
-                    a.height = ((area.height - gap) * ratio).round().max(0.0);
+                    a.height = ((area.height - gap) * share).round().max(0.0);
                     rect.y += a.height;
                     rect.height = gap;
                     b.y = rect.y + gap;
@@ -174,16 +210,16 @@ impl Layout {
     pub fn set_ratio(&mut self, divider: usize, share: f32) {
         /// Counts splits in the same order as `arrange`.
         fn walk(node: &mut Node, left: &mut usize, share: f32) {
-            let Node::Split { ratio, sides, .. } = node else { return };
+            let Node::Split { share: old, sides, .. } = node else { return };
             if *left == 0 {
-                *ratio = share;
+                *old = share;
             }
             // Wraps after the one we want, and so never reaches 0 again.
             *left = left.wrapping_sub(1);
             sides.iter_mut().for_each(|s| walk(s, left, share));
         }
         if share.is_finite() {
-            walk(&mut self.root, &mut { divider }, share.clamp(SMALLEST, 1.0 - SMALLEST));
+            walk(&mut self.root, &mut { divider }, fair(share));
         }
     }
 }

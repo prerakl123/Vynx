@@ -8,6 +8,7 @@ use unicode_width::UnicodeWidthStr;
 /// Longer lines are only read around the visible part, and one byte counts as one
 /// column in them. Finding true columns would mean reading everything before.
 pub const LONG_LINE: usize = 2048;
+/// Columns a tab takes up unless the settings say otherwise.
 pub const TAB_WIDTH: usize = 4;
 
 /// A piece of one line, ready to draw. Bytes that are not UTF-8, control characters
@@ -130,7 +131,13 @@ pub struct Clip {
 
 impl Clip {
     /// The part of `line` that covers `columns` columns from `left`, and maybe more.
-    pub(crate) fn read(text: &Text, line: Range<usize>, left: usize, columns: usize) -> Result<Self> {
+    pub(crate) fn read(
+        text: &Text,
+        line: Range<usize>,
+        left: usize,
+        columns: usize,
+        tab: usize,
+    ) -> Result<Self> {
         if line.len() <= LONG_LINE {
             return Ok(Self { shown: Shown::read(text, line.clone())?, column: 0, line });
         }
@@ -144,7 +151,7 @@ impl Clip {
                 shown.cut(at);
                 break;
             }
-            width += grapheme_width(g, width);
+            width += grapheme_width(g, width, tab);
         }
         Ok(Self { shown, column: start - line.start, line })
     }
@@ -158,35 +165,35 @@ pub(crate) fn boundary(text: &Text, mut position: usize) -> Result<usize> {
     Ok(position)
 }
 
-pub(crate) fn grapheme_width(g: &str, column: usize) -> usize {
-    if g == "\t" { TAB_WIDTH - column % TAB_WIDTH } else { g.width() }
+pub(crate) fn grapheme_width(g: &str, column: usize, tab: usize) -> usize {
+    if g == "\t" { tab - column % tab } else { g.width() }
 }
 
-pub(crate) fn text_width(text: &str) -> usize {
+pub(crate) fn text_width(text: &str, tab: usize) -> usize {
     if text.bytes().all(|b| (b' '..=b'~').contains(&b)) {
         return text.len();
     }
-    text.graphemes(true).fold(0, |column, g| column + grapheme_width(g, column))
+    text.graphemes(true).fold(0, |column, g| column + grapheme_width(g, column, tab))
 }
 
 /// Column of a position in `line`.
-pub(crate) fn column_at(text: &Text, line: &Range<usize>, position: usize) -> Result<usize> {
+pub(crate) fn column_at(text: &Text, line: &Range<usize>, position: usize, tab: usize) -> Result<usize> {
     let position = position.clamp(line.start, line.end);
     if line.len() > LONG_LINE {
         return Ok(position - line.start);
     }
-    Ok(text_width(&Shown::read(text, line.start..position)?.text))
+    Ok(text_width(&Shown::read(text, line.start..position)?.text, tab))
 }
 
 /// The position in `line` at `column`, or the end if the line is shorter.
-pub(crate) fn position_at(text: &Text, line: &Range<usize>, column: usize) -> Result<usize> {
+pub(crate) fn position_at(text: &Text, line: &Range<usize>, column: usize, tab: usize) -> Result<usize> {
     if line.len() > LONG_LINE {
         return boundary(text, line.start.saturating_add(column).min(line.end));
     }
     let shown = Shown::read(text, line.clone())?;
     let mut at = 0;
     for (offset, g) in shown.text.grapheme_indices(true) {
-        at += grapheme_width(g, at);
+        at += grapheme_width(g, at, tab);
         if at > column {
             return Ok(shown.to_source(offset));
         }
@@ -224,21 +231,21 @@ mod tests {
     fn columns_count_tabs_and_wide_characters() {
         let text = Text::from("\tx日本e\u{301}!");
         let line = text.line_range(0).unwrap();
-        let positions: Vec<_> = (0..=11).map(|c| position_at(&text, &line, c).unwrap()).collect();
+        let positions: Vec<_> = (0..=11).map(|c| position_at(&text, &line, c, 4).unwrap()).collect();
         assert_eq!(positions, [0, 0, 0, 0, 1, 2, 2, 5, 5, 8, 11, 12]);
         for (position, column) in [(0, 0), (1, 4), (2, 5), (5, 7), (8, 9), (11, 10), (12, 11)] {
-            assert_eq!(column_at(&text, &line, position).unwrap(), column);
+            assert_eq!(column_at(&text, &line, position, 4).unwrap(), column);
         }
     }
 
     #[test]
     fn long_lines_are_clipped() {
         let text = Text::from(format!("first\n{}\nlast", "0123456789".repeat(100_000)).as_str());
-        let clip = Clip::read(&text, text.line_range(1).unwrap(), 500_003, 80).unwrap();
+        let clip = Clip::read(&text, text.line_range(1).unwrap(), 500_003, 80, 4).unwrap();
         assert_eq!((clip.column, clip.shown.text.len()), (500_003, 80));
         assert!(clip.shown.text.starts_with("3456"));
         assert_eq!(clip.shown.source.start, 6 + 500_003);
-        let past = Clip::read(&text, text.line_range(1).unwrap(), 99_000_000, 80).unwrap();
+        let past = Clip::read(&text, text.line_range(1).unwrap(), 99_000_000, 80, 4).unwrap();
         assert!(past.shown.text.is_empty());
     }
 
@@ -246,7 +253,7 @@ mod tests {
     fn clipping_does_not_break_characters() {
         let text = Text::from("日本".repeat(5000).as_str());
         for left in 100..106 {
-            let clip = Clip::read(&text, 0..30_000, left, 20).unwrap();
+            let clip = Clip::read(&text, 0..30_000, left, 20, 4).unwrap();
             assert_eq!(clip.column, left / 3 * 3);
             assert_eq!(clip.shown.text.chars().count(), 10);
         }

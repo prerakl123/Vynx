@@ -90,14 +90,15 @@ impl History {
 
 struct File {
     document: Document,
-    indent: Indent,
+    /// How its first lines are indented, if they are.
+    indent: Option<Indent>,
     history: History,
 }
 
 /// A pane remembers its place in every file it has shown.
-struct Pane {
-    file: FileId,
-    views: BTreeMap<FileId, View>,
+pub(crate) struct Pane {
+    pub(crate) file: FileId,
+    pub(crate) views: BTreeMap<FileId, View>,
 }
 
 /// What was copied, to paste one part at each cursor.
@@ -110,9 +111,12 @@ struct Copied {
 
 pub struct Workspace {
     files: BTreeMap<FileId, File>,
-    panes: BTreeMap<PaneId, Pane>,
-    layout: Layout,
-    next_id: u32,
+    pub(crate) panes: BTreeMap<PaneId, Pane>,
+    pub(crate) layout: Layout,
+    pub(crate) next_id: u32,
+    /// Columns in a tab, and whether to indent with spaces where a file does not show
+    /// how it is indented.
+    pub(crate) tabs: (usize, bool),
     copied: Option<Copied>,
     /// Set while the main selection is a word that [`Command::AddNextMatch`] chose.
     whole_word: bool,
@@ -132,6 +136,7 @@ impl Workspace {
             panes: BTreeMap::from([(pane, Pane { file, views: BTreeMap::from([(file, View::default())]) })]),
             layout: Layout::new(pane),
             next_id: 1,
+            tabs: (TAB_WIDTH, true),
             copied: None,
             whole_word: false,
         }
@@ -267,6 +272,33 @@ impl Workspace {
         self.files.get_mut(&file).map_or(Ok(()), |f| f.document.finish_save(outcome))
     }
 
+    /// Columns that a tab takes up, and whether to indent with spaces. The way a file is
+    /// already indented goes before the second.
+    pub fn set_tabs(&mut self, size: usize, spaces: bool) {
+        self.tabs = (size.max(1), spaces);
+        let views = self.panes.values_mut().flat_map(|p| p.views.values_mut());
+        views.for_each(|v| v.tab = size.max(1));
+    }
+
+    /// Ends the last line of a file if it has no ending. Cursors stay where they are.
+    pub fn end_last_line(&mut self, file: FileId) -> Result<()> {
+        let focused = self.focused().0 == file;
+        let pane = self.focus();
+        let Some(document) = self.document(file) else { return Ok(()) };
+        let len = document.text().len();
+        if len == 0 || document.text().bytes(len - 1..len)? == b"\n" {
+            return Ok(());
+        }
+        let ending = document.line_ending()?;
+        if focused && let Some((file, view)) = self.parts(pane) {
+            file.history.keep(file.document.content_id(), LEFT, view);
+        }
+        if let Some(file) = self.files.get_mut(&file) {
+            file.document.edit(vec![Edit::new(len..len, ending)], EditKind::Step)?;
+        }
+        Ok(())
+    }
+
     // Scrolling and the mouse.
 
     /// Line and column of the main cursor, counted from 0. In a long line the column
@@ -274,7 +306,7 @@ impl Workspace {
     pub fn position(&self) -> Result<(usize, usize)> {
         let (_, document, view) = self.focused();
         let (line, range) = line_of(document.text(), view.main().head)?;
-        Ok((line, column_at(document.text(), &range, view.main().head)?))
+        Ok((line, column_at(document.text(), &range, view.main().head, self.tabs.0)?))
     }
 
     /// Moves a view sideways without limits, for text drawn wider than its columns.
@@ -387,7 +419,7 @@ impl Workspace {
             Command::Tab => self.tab()?,
             Command::Outdent => self.outdent()?,
             Command::Backspace => {
-                let indent = self.current().0.indent;
+                let indent = self.indentation();
                 self.delete(|text, at| backspace(text, at, indent))?;
             }
             Command::Delete => self.delete(next)?,
@@ -414,12 +446,13 @@ impl Workspace {
     }
 
     fn add_cursors(&mut self, step: isize) -> Result<()> {
+        let tab = self.tabs.0;
         let (file, view) = self.current();
         let text = file.document.text();
         let mut all = view.selections().to_vec();
         let mut main = view.main_index();
         for (n, s) in view.selections().iter().enumerate() {
-            if let Some(new) = vertical(text, s, s.head, step)? {
+            if let Some(new) = vertical(text, s, s.head, step, tab)? {
                 if n == view.main_index() {
                     main = all.len();
                 }
@@ -476,6 +509,14 @@ impl Workspace {
 
     // Editing.
 
+    /// Makes changes worked out elsewhere, such as replacing every search result, as one
+    /// step for undo. They must fit the present text of the focused file.
+    pub fn change(&mut self, edits: Vec<Edit>) -> Result<()> {
+        self.release();
+        self.leave_step();
+        self.apply(edits, EditKind::Step, None)
+    }
+
     fn delete(&mut self, to: impl Fn(&Text, usize) -> Result<usize>) -> Result<()> {
         self.replace_each(EditKind::Typing, |text, s| {
             if !s.is_empty() {
@@ -496,10 +537,16 @@ impl Workspace {
         })
     }
 
+    fn indentation(&self) -> Indent {
+        let found = self.files.get(&self.focused().0).and_then(|f| f.indent);
+        found.unwrap_or(if self.tabs.1 { Indent::Spaces(self.tabs.0) } else { Indent::Tabs })
+    }
+
     fn tab(&mut self) -> Result<()> {
+        let indent = self.indentation();
+        let tab = self.tabs.0;
         let (file, view) = self.current();
         let text = file.document.text();
-        let indent = file.indent;
         for s in view.selections() {
             let (first, last) = lines_of(text, s)?;
             if first != last {
@@ -511,7 +558,7 @@ impl Workspace {
                 Indent::Tabs => "\t".into(),
                 Indent::Spaces(n) => {
                     let (_, line) = line_of(text, s.start())?;
-                    " ".repeat(n - column_at(text, &line, s.start())? % n)
+                    " ".repeat(n - column_at(text, &line, s.start(), tab)? % n)
                 }
             };
             Ok((s.range(), tab))
@@ -519,7 +566,7 @@ impl Workspace {
     }
 
     fn indent(&mut self) -> Result<()> {
-        let unit = match self.current().0.indent {
+        let unit = match self.indentation() {
             Indent::Tabs => "\t".into(),
             Indent::Spaces(n) => " ".repeat(n),
         };
@@ -527,8 +574,8 @@ impl Workspace {
     }
 
     fn outdent(&mut self) -> Result<()> {
-        let width = match self.current().0.indent {
-            Indent::Tabs => TAB_WIDTH,
+        let width = match self.indentation() {
+            Indent::Tabs => self.tabs.0,
             Indent::Spaces(n) => n,
         };
         self.edit_lines(|text, line| {
@@ -744,13 +791,13 @@ impl Workspace {
 impl File {
     fn new(document: Document) -> Self {
         // Failing to read the start only costs the guess.
-        let indent = find_indent(document.text()).unwrap_or(Indent::Spaces(4));
+        let indent = find_indent(document.text()).unwrap_or(None);
         Self { document, indent, history: History::default() }
     }
 }
 
 /// Guesses how a file is indented from its first lines.
-fn find_indent(text: &Text) -> Result<Indent> {
+fn find_indent(text: &Text) -> Result<Option<Indent>> {
     let start = text.string(0..boundary(text, text.len().min(1 << 16))?)?;
     let (mut tabs, mut spaces, mut width) = (0, 0, usize::MAX);
     for line in start.lines() {
@@ -764,9 +811,9 @@ fn find_indent(text: &Text) -> Result<Indent> {
         }
     }
     Ok(match width {
-        _ if tabs > spaces => Indent::Tabs,
-        2..=8 => Indent::Spaces(width),
-        _ => Indent::Spaces(4),
+        _ if tabs > spaces => Some(Indent::Tabs),
+        2..=8 => Some(Indent::Spaces(width)),
+        _ => None,
     })
 }
 

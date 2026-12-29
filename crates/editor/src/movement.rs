@@ -181,25 +181,32 @@ pub(crate) fn indentation(text: &Text, line: &Range<usize>) -> Result<Range<usiz
 }
 
 /// Moves up or down by lines. `None` when there are not that many.
-pub(crate) fn vertical(text: &Text, s: &Selection, from: usize, lines: isize) -> Result<Option<Selection>> {
+pub(crate) fn vertical(
+    text: &Text,
+    s: &Selection,
+    from: usize,
+    lines: isize,
+    tab: usize,
+) -> Result<Option<Selection>> {
     let (line, range) = line_of(text, from)?;
     let goal = match s.goal {
         Some(goal) => goal,
-        None => column_at(text, &range, from)?,
+        None => column_at(text, &range, from, tab)?,
     };
     let target = line.checked_add_signed(lines).filter(|l| *l < text.line_count());
     let Some(target) = target else { return Ok(None) };
-    let head = position_at(text, &text.line_range(target)?, goal)?;
+    let head = position_at(text, &text.line_range(target)?, goal, tab)?;
     Ok(Some(Selection { anchor: head, head, goal: Some(goal) }))
 }
 
-/// Moves one selection. `page` is the number of lines in a page.
+/// Moves one selection. `page` is the number of lines in a page, and `tab` the columns in
+/// a tab.
 pub(crate) fn moved(
     text: &Text,
     s: &Selection,
     motion: Motion,
     extend: bool,
-    page: usize,
+    (page, tab): (usize, usize),
 ) -> Result<Selection> {
     let collapse = !extend && !s.is_empty();
     let up_down = |lines: isize| -> Result<Selection> {
@@ -213,7 +220,7 @@ pub(crate) fn moved(
         let most = if lines < 0 { line } else { text.line_count() - 1 - line };
         let fits = lines.signum() * lines.unsigned_abs().min(most) as isize;
         let lines = if fits == 0 { lines } else { fits };
-        Ok(vertical(text, s, from, lines)?.unwrap_or_else(|| Selection {
+        Ok(vertical(text, s, from, lines, tab)?.unwrap_or_else(|| Selection {
             goal: s.goal,
             ..Selection::cursor(if lines < 0 { 0 } else { text.len() })
         }))

@@ -480,3 +480,80 @@ fn random_commands_keep_cursors_valid() {
         }
     }
 }
+
+#[test]
+fn tab_settings_apply_where_a_file_shows_no_habit() {
+    let mut test = Test::new("|");
+    test.workspace.set_tabs(3, true);
+    test.workspace.run(Command::Tab).unwrap();
+    test.workspace.run(Command::Insert("x".into())).unwrap();
+    test.workspace.run(Command::Tab).unwrap();
+    assert_eq!(test.state(), "   x  |");
+    test.workspace.set_tabs(8, false);
+    test.workspace.run(Command::Tab).unwrap();
+    assert_eq!(test.state(), "   x  \t|");
+    assert_eq!(test.workspace.position().unwrap(), (0, 8));
+    // A file that is indented with tabs stays that way.
+    let mut test = Test::new("a\n\tb\n\tc\n|");
+    test.workspace.set_tabs(2, true);
+    test.workspace.run(Command::Tab).unwrap();
+    assert_eq!(test.state(), "a\n\tb\n\tc\n\t|");
+}
+
+#[test]
+fn the_last_line_gets_an_ending_without_moving_cursors() {
+    let mut test = Test::new("a\r\nb|");
+    let file = test.workspace.focused().0;
+    test.workspace.end_last_line(file).unwrap();
+    test.workspace.end_last_line(file).unwrap();
+    assert_eq!(test.state(), "a\r\nb|\r\n");
+    test.workspace.run(Command::Undo).unwrap();
+    assert_eq!(test.state(), "a\r\nb|");
+    let mut empty = Test::new("|");
+    let file = empty.workspace.focused().0;
+    empty.workspace.end_last_line(file).unwrap();
+    assert_eq!(empty.state(), "|");
+}
+
+#[test]
+fn changes_worked_out_elsewhere_are_one_step() {
+    let mut test = Test::new("a b| a");
+    test.workspace.change(vec![Edit::new(0..1, "xyz"), Edit::new(4..5, "")]).unwrap();
+    assert_eq!(test.state(), "xyz b| ");
+    test.workspace.run(Command::Undo).unwrap();
+    assert_eq!(test.state(), "a b| a");
+}
+
+#[test]
+fn an_arrangement_comes_back() {
+    let mut test = Test::new(&format!("{}|", "line\n".repeat(100)));
+    let first = test.workspace.focused().0;
+    test.workspace.select(12, 7).unwrap();
+    test.workspace.split(Axis::Right);
+    test.workspace.layout_mut().set_ratio(0, 0.3);
+    let second = test.workspace.open(Document::new(&test.recovery));
+    test.workspace.split(Axis::Down);
+    test.workspace.show(first);
+    test.workspace.scroll(test.workspace.focus(), 1e9, 0.0).unwrap();
+    test.workspace.focus_next(-1);
+    let before = test.workspace.arrangement();
+    let tree = before.clone();
+    test.workspace.close_pane();
+    test.workspace.close_pane();
+    test.workspace.arrange(tree.clone()).unwrap();
+    assert_eq!(test.workspace.arrangement(), before);
+    assert_eq!(test.workspace.focused().0, second);
+    // Places that no longer exist are moved to ones that do.
+    let odd = tree.map(&mut |mut state| {
+        for (_, place) in &mut state.places {
+            place.selections = vec![(usize::MAX, 3), (4, 4)];
+            (place.main, place.top, place.left) = (9, f64::NAN, -1.0);
+        }
+        state
+    });
+    test.workspace.close_file(second, || unreachable!());
+    test.workspace.arrange(odd).unwrap();
+    assert_eq!(test.workspace.layout().panes().len(), 3);
+    let (file, _, view) = test.workspace.focused();
+    assert_eq!((file, view.top(), view.left()), (first, 0.0, 0.0));
+}

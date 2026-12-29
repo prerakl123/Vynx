@@ -1,7 +1,7 @@
 //! One pane's look at one file: cursors and scroll position.
 
 use crate::{
-    line::{Clip, LONG_LINE, Shown, boundary, column_at, grapheme_width, text_width},
+    line::{Clip, LONG_LINE, Shown, TAB_WIDTH, boundary, column_at, grapheme_width, text_width},
     movement::{Motion, line_of, moved, word_around},
     selection::{Mapper, Selection, merge},
 };
@@ -41,6 +41,8 @@ pub struct View {
     left: f64,
     lines: f64,
     columns: f64,
+    /// Columns in a tab.
+    pub(crate) tab: usize,
 }
 
 impl Default for View {
@@ -53,6 +55,7 @@ impl Default for View {
             left: 0.0,
             lines: 40.0,
             columns: 80.0,
+            tab: TAB_WIDTH,
         }
     }
 }
@@ -96,11 +99,21 @@ impl View {
 
     /// The part of a line to draw.
     pub fn clip(&self, text: &Text, line: usize) -> Result<Clip> {
-        Clip::read(text, text.line_range(line)?, self.left as usize, self.columns.ceil() as usize + 8)
+        Clip::read(
+            text,
+            text.line_range(line)?,
+            self.left as usize,
+            self.columns.ceil() as usize + 8,
+            self.tab,
+        )
+    }
+
+    pub(crate) fn new(tab: usize) -> Self {
+        Self { tab, ..Self::default() }
     }
 
     pub(crate) fn like(other: &View) -> Self {
-        Self { lines: other.lines, columns: other.columns, ..Self::default() }
+        Self { lines: other.lines, columns: other.columns, tab: other.tab, ..Self::default() }
     }
 
     /// The same place in the same file, for a new pane.
@@ -127,7 +140,7 @@ impl View {
         let new = self
             .selections
             .iter()
-            .map(|s| moved(text, s, motion, extend, page))
+            .map(|s| moved(text, s, motion, extend, (page, self.tab)))
             .collect::<Result<Vec<_>>>()?;
         self.select(new, self.main);
         // The cursor stays at the same height of the window.
@@ -161,12 +174,16 @@ impl View {
             let mut widest = 0;
             for line in self.visible(text, self.top) {
                 let range = text.line_range(line)?;
-                widest = widest.max(column_at(text, &range, range.end)?);
+                widest = widest.max(column_at(text, &range, range.end, self.tab)?);
             }
             let most = (widest as f64 + SIDE - self.columns).max(self.left.min(widest as f64)).max(0.0);
             self.left = (self.left + columns).clamp(0.0, most);
         }
         Ok(())
+    }
+
+    pub(crate) fn set_place(&mut self, top: f64, left: f64) {
+        (self.top, self.left) = (top, left);
     }
 
     pub(crate) fn shift(&mut self, columns: f64) {
@@ -185,7 +202,7 @@ impl View {
         self.top = self.top.max(below).min(above).max(0.0);
 
         let side = SIDE.min(self.columns / 4.0);
-        let column = column_at(text, &range, head)? as f64;
+        let column = column_at(text, &range, head, self.tab)? as f64;
         if column < self.left + side {
             self.left = (column - side).max(0.0).min(self.left);
         } else if range.len() <= LONG_LINE {
@@ -196,10 +213,10 @@ impl View {
             let from = head.saturating_sub(room * 4).max(range.start + self.left as usize);
             let from = boundary(text, from)?;
             let shown = Shown::read(text, from..head.min(range.end))?;
-            if from > range.start + self.left as usize || text_width(&shown.text) > room {
+            if from > range.start + self.left as usize || text_width(&shown.text, self.tab) > room {
                 let (mut width, mut start) = (0, shown.text.len());
                 for (at, g) in shown.text.grapheme_indices(true).rev() {
-                    width += grapheme_width(g, 0);
+                    width += grapheme_width(g, 0, self.tab);
                     if width > room {
                         break;
                     }
