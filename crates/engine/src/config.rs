@@ -172,7 +172,7 @@ impl Engine {
     /// The project's settings are never trusted: the request cannot say otherwise.
     fn load_settings(&self) -> Result<Settings> {
         let project = match &self.config.project_settings {
-            Some(path) => Some(crate::guard::resolve(&self.root, path)?.full),
+            Some(path) => Some(self.resolve(path)?.full),
             None => None,
         };
         let sources = Sources { user: self.config.user_settings.clone(), project, ..Sources::default() };

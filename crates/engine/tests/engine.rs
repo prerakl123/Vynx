@@ -75,6 +75,14 @@ fn links_inside_the_root_work() {
     let engine = project.writable();
     let read = call(&engine, "read", json!({"path": "same/b.rs"})).unwrap();
     assert_eq!((&read["path"], &read["content"]), (&json!("src/b.rs"), &json!("// one\n")));
+    // A root given through a link accepts absolute paths spelled that way.
+    let linked = project.path("linked");
+    std::os::unix::fs::symlink(&project.root, &linked).unwrap();
+    let through = Engine::new(Config { root: linked.clone(), ..Config::default() }).unwrap();
+    for path in [linked.join("src/b.rs"), project.root.join("src/b.rs")] {
+        let read = call(&through, "read", json!({"path": path.to_str().unwrap()})).unwrap();
+        assert_eq!(read["path"], "src/b.rs");
+    }
     // The name of a link does not hide what it leads to.
     assert_eq!(call(&engine, "read", json!({"path": "innocent"})), Err(Code::Withheld));
 }

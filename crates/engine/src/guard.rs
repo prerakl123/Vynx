@@ -22,11 +22,12 @@ pub(crate) struct Place {
 }
 
 /// Follows `path` from `root` one part at a time, so that nothing outside is ever
-/// looked at. `root` must be canonical.
-pub(crate) fn resolve(root: &Path, path: &Path) -> Result<Place> {
+/// looked at. `root` must be canonical; `spelled` is how it was given, which may
+/// differ (a link on the way, or `C:\` against `\\?\C:\`) and is accepted too.
+pub(crate) fn resolve(root: &Path, spelled: &Path, path: &Path) -> Result<Place> {
     let outside = || Error::new(Code::OutsideRoot).with("path", crate::Name(path.to_path_buf()));
     let rest = if path.has_root() || matches!(path.components().next(), Some(Component::Prefix(_))) {
-        path.strip_prefix(root).map_err(|_| outside())?
+        path.strip_prefix(root).or_else(|_| path.strip_prefix(spelled)).map_err(|_| outside())?
     } else {
         path
     };

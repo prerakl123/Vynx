@@ -168,6 +168,8 @@ pub struct Engine {
     pub(crate) config: Config,
     /// Canonical.
     pub(crate) root: PathBuf,
+    /// The root as given, made absolute.
+    spelled: PathBuf,
     temporary: Mutex<Option<(tempfile::TempDir, Recovery)>>,
     kept: Mutex<Option<Recovery>>,
 }
@@ -175,11 +177,12 @@ pub struct Engine {
 impl Engine {
     pub fn new(config: Config) -> Result<Self> {
         let root = if config.root.as_os_str().is_empty() { ".".into() } else { config.root.clone() };
+        let spelled = std::path::absolute(&root)?;
         let root = fs::canonicalize(root)?;
         if !root.is_dir() {
             return Err(Error::new(Code::BadRequest).message("the root is not a folder"));
         }
-        Ok(Self { config, root, temporary: Mutex::default(), kept: Mutex::default() })
+        Ok(Self { config, root, spelled, temporary: Mutex::default(), kept: Mutex::default() })
     }
 
     /// Does one request, handing long results to `on` as they come.
@@ -271,8 +274,12 @@ impl Engine {
         Ok(())
     }
 
+    pub(crate) fn resolve(&self, path: &std::path::Path) -> Result<guard::Place> {
+        guard::resolve(&self.root, &self.spelled, path)
+    }
+
     pub(crate) fn existing(&self, path: &Name) -> Result<guard::Place> {
-        let place = guard::resolve(&self.root, &path.0)?;
+        let place = self.resolve(&path.0)?;
         if !place.exists {
             return Err(Error::new(Code::NotFound).with("path", path));
         }

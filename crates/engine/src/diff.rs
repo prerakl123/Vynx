@@ -38,6 +38,7 @@ pub(crate) fn unified(
     }
     // A line break in a name must not look like a line of the diff.
     let name = path.to_string_lossy().replace('\n', "\\n").replace('\r', "\\r");
+    let name = if cfg!(windows) { name.replace('\\', "/") } else { name };
     let _ = write!(out, "--- a/{name}\n+++ b/{name}\n");
     // Lines that exist: the empty one after a final line break does not count.
     let count = text.line_count() - usize::from(line_start(text, text.line_count() - 1)? == text.len());

@@ -8,7 +8,7 @@ fn path(out: &mut impl Write, name: &Name) -> io::Result<()> {
     #[cfg(unix)]
     return out.write_all(std::os::unix::ffi::OsStrExt::as_bytes(name.0.as_os_str()));
     #[cfg(not(unix))]
-    return write!(out, "{}", name.0.to_string_lossy());
+    return write!(out, "{}", name.0.to_string_lossy().replace('\\', "/"));
 }
 
 fn withheld(withheld: &Withheld) {
