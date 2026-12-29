@@ -2,7 +2,7 @@ id,instructions,reason
 R-03,88302574,first measurement
 text-type,26304760,first measurement
 text-recover,17644704,first measurement
-R-05,1093689920,first measurement
+R-05,902947992,paths that cannot reach the list are no longer scored
 search-text,444591608,first measurement
 search-project,568312648,measured on the real disk instead of memory
 L-01,1777712,first measurement
