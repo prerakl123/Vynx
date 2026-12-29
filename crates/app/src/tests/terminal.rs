@@ -1,7 +1,6 @@
 //! The terminal panel, with a real but harmless shell that reads no files of the user.
 
 use super::*;
-use slint::Model;
 
 /// Generous, for loaded build machines. Passing tests never wait this long.
 const LIMIT: Duration = Duration::from_secs(60);
@@ -62,13 +61,6 @@ impl Test {
         let (width, height) = self.app.borrow().terminal_grid();
         let top = HEIGHT as f32 - STATUS - self.ui.get_terminal_height() + 31.0;
         (4.0 + (col as f32 + 0.3) * width, top + (row as f32 + 0.5) * height)
-    }
-
-    /// Where a text is on the screen.
-    fn find(&self, text: &str) -> (usize, usize) {
-        let screen = self.screen();
-        let found = screen.lines().enumerate().find_map(|(n, line)| Some((n, line.find(text)?)));
-        found.unwrap_or_else(|| panic!("{text} is not in {screen}"))
     }
 
     fn copied(&mut self) -> String {
@@ -447,6 +439,7 @@ fn a_missing_shell_is_reported() {
 #[cfg(unix)]
 mod unix {
     use super::*;
+    use slint::Model;
 
     /// Whether a process still runs; one waiting to be collected does not.
     fn running(pid: &str) -> bool {
@@ -495,7 +488,9 @@ mod unix {
         test.expect("^[[<64;5;3M");
         // Shift selects as usual.
         test.window.dispatch_event(WindowEvent::KeyPressed { text: Key::Shift.into() });
-        let (row, col) = test.find("<64");
+        let screen = test.screen();
+        let found = screen.lines().enumerate().find_map(|(n, line)| Some((n, line.find("<64")?)));
+        let (row, col) = found.unwrap();
         let (x, y) = test.terminal_at(row, col + 1);
         test.click(x, y).click(x, y);
         test.window.dispatch_event(WindowEvent::KeyReleased { text: Key::Shift.into() });
