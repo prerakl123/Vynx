@@ -187,6 +187,8 @@ struct State {
     ended_changed: Condvar,
     hung_up: AtomicBool,
     reaped: AtomicBool,
+    /// Processes still in the session when the program ended.
+    left: Mutex<Vec<libc::pid_t>>,
 }
 
 impl State {
@@ -232,6 +234,7 @@ impl Pty {
             ended_changed: Condvar::new(),
             hung_up: AtomicBool::new(false),
             reaped: AtomicBool::new(false),
+            left: Mutex::new(Vec::new()),
         });
         let io = {
             let (master, state, shared) = (master.clone(), state.clone(), shared.clone());
@@ -278,10 +281,17 @@ impl Pty {
     pub(crate) fn close(self, done: mpsc::Sender<()>) {
         let _ = thread::Builder::new().name("terminal-close".into()).spawn(move || {
             let Pty { master, mut waker, state, pid, io, waiter } = self;
-            // Ask first, while the processes are still easy to find. If the
-            // program has ended and nothing holds the terminal, there is nothing
-            // to signal, and its number may belong to someone else by now.
-            let alive = !(state.reaped.load(Ordering::Acquire) && state.hung_up.load(Ordering::Acquire));
+            // Ask first, while the processes are still easy to find. Once the program
+            // has ended, its number may belong to someone else, unless a job it left
+            // behind is still there: that keeps the number of the session taken. The
+            // terminal itself does not tell, because macOS disconnects it from jobs,
+            // and jobs can let go of it.
+            let left = || {
+                let members = session_members(pid as libc::pid_t);
+                let left = state.left.lock().unwrap_or_else(|e| e.into_inner());
+                left.iter().any(|p| members.contains(p))
+            };
+            let alive = !state.reaped.load(Ordering::Acquire) || left();
             let members = if alive { kill_session(pid, libc::SIGHUP) } else { 0 };
             let _ = waker.write(&[0]);
             let _ = io.join();
@@ -427,6 +437,17 @@ fn retry(error: &io::Error) -> bool {
 }
 
 fn wait(mut child: Child, state: &State, shared: &Shared) {
+    // Look for jobs left behind before collecting the program, while its number
+    // still belongs to it.
+    let mut info = std::mem::MaybeUninit::<libc::siginfo_t>::uninit();
+    // SAFETY: `info` is only written to, and WNOWAIT leaves the child to `wait` below.
+    while unsafe { libc::waitid(libc::P_PID, child.id(), info.as_mut_ptr(), libc::WEXITED | libc::WNOWAIT) }
+        < 0
+        && io::Error::last_os_error().kind() == io::ErrorKind::Interrupted
+    {}
+    let mut left = session_members(child.id() as libc::pid_t);
+    left.retain(|&pid| pid as u32 != child.id());
+    *state.left.lock().unwrap_or_else(|e| e.into_inner()) = left;
     let status = child.wait();
     state.reaped.store(true, Ordering::Release);
     // Report the end only after the last output has been read.

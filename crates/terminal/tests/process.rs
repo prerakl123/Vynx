@@ -231,6 +231,17 @@ mod unix {
     }
 
     #[test]
+    fn jobs_that_let_go_of_the_terminal_are_ended_too() {
+        let mut s = start("trap '' HUP; sleep 600 </dev/null >/dev/null 2>&1 & echo job $! end");
+        assert_eq!(s.exit().code, Some(0));
+        s.expect("end");
+        let pid = s.text().split_whitespace().nth(1).unwrap().to_string();
+        assert!(running(&pid));
+        s.close();
+        assert!(!running(&pid));
+    }
+
+    #[test]
     fn signal_is_reported() {
         let mut s = start("kill -TERM $$");
         assert_eq!(s.exit(), Exit { code: None, signal: Some(15) });
