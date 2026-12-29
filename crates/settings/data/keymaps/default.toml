@@ -2,6 +2,8 @@
 #
 # Conditions are about where the keys go: `editor` text, a `list` such as the command
 # palette, the `find` or `replace` field, the project search `results`, or a `question`.
+# While a `terminal` has the focus, only bindings whose condition names it count, and every
+# other key goes to the program in it.
 # `search` holds while any search is open, `asked` while a question waits that nothing was
 # typed after, and `mac`, `windows` or `linux` by system.
 bind = [
@@ -130,6 +132,7 @@ bind = [
   { keys = "mod+b", command = "view.side_panel" },
   { keys = "mod+j", command = "view.bottom_panel" },
   { keys = "ctrl+`", command = "view.terminal" },
+  { keys = "ctrl+shift+`", command = "terminal.new" },
   { keys = "mod+\\", command = "view.split" },
   { keys = "mod+shift+\\", command = "view.split_down" },
   { keys = "mod+shift+w", command = "view.close_pane" },
@@ -143,4 +146,22 @@ bind = [
   { keys = "mod+k mod+s", command = "keys.open" },
   { keys = "mod+k mod+t", command = "theme.choose" },
   { keys = "f1", command = "help.about" },
+
+  # All that the window takes from programs in the terminal.
+  { keys = "ctrl+`", command = "view.terminal", when = "terminal" },
+  { keys = "mod+1", command = "view.editor", when = "terminal" },
+  { keys = "ctrl+shift+c", command = "edit.copy", when = "terminal && !mac" },
+  { keys = "ctrl+shift+v", command = "edit.paste", when = "terminal && !mac" },
+  { keys = "cmd+c", command = "edit.copy", when = "terminal && mac" },
+  { keys = "cmd+v", command = "edit.paste", when = "terminal && mac" },
+  { keys = "ctrl+shift+`", command = "terminal.new", when = "terminal" },
+  { keys = "ctrl+shift+w", command = "terminal.close", when = "terminal && !mac" },
+  { keys = "cmd+w", command = "terminal.close", when = "terminal && mac" },
+  { keys = "ctrl+pagedown", command = "terminal.next", when = "terminal" },
+  { keys = "ctrl+pageup", command = "terminal.previous", when = "terminal" },
+  { keys = "shift+pageup", command = "terminal.page_up", when = "terminal" },
+  { keys = "shift+pagedown", command = "terminal.page_down", when = "terminal" },
+  { keys = "shift+home", command = "terminal.top", when = "terminal" },
+  { keys = "shift+end", command = "terminal.bottom", when = "terminal" },
+  { keys = "mod+shift+p", command = "palette.commands", when = "terminal" },
 ]

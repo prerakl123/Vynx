@@ -177,6 +177,12 @@ fn built_in_themes_are_complete_and_readable() {
         let issues = theme.contrast_issues(minimum);
         assert!(issues.is_empty(), "{name}: {issues:?}");
         let surface = theme.color(Token::SurfacePrimary);
+        // Programs write with every colour; black is a background, except on light ones.
+        for &token in Token::ALL.iter().filter(|t| t.name().starts_with("terminal.")) {
+            let ratio = theme.color(token).contrast(surface);
+            let background = token == Token::TerminalBlack && theme.appearance == Appearance::Dark;
+            assert!(background || ratio >= minimum, "{name} {}: {ratio}", token.name());
+        }
         for token in [Token::CursorPrimary, Token::BorderFocus] {
             assert!(theme.color(token).contrast(surface) >= 3.0, "{name} {}", token.name());
         }
@@ -285,4 +291,29 @@ fn a_missing_preset_falls_back() {
     let map = Keymap::load(Platform::Linux, &sources);
     assert_eq!(command(&map, "ctrl+s", &[]), Some("file.save"));
     assert_eq!(map.problems().len(), 1);
+}
+
+#[test]
+fn a_place_can_keep_most_keys_for_itself() {
+    let dir = TempDir::new().unwrap();
+    let user = write(
+        dir.path(),
+        "keys.toml",
+        "bind = [{ keys = \"f5\", command = \"a\" }, { keys = \"f6\", command = \"b\", when = \"!editor\" },\n\
+         { keys = \"f7\", command = \"c\", when = \"editor || terminal\" }]\n",
+    );
+    let map = Keymap::load(Platform::Linux, &KeymapSources { user: Some(user), ..KeymapSources::default() });
+    let found = |keys: &str| {
+        let pressed = Chord::parse_sequence(keys, Platform::Linux).unwrap();
+        match map.lookup_in("terminal", &pressed, |name| name == "terminal") {
+            Lookup::Command(b) => Some(b.command.clone()),
+            _ => None,
+        }
+    };
+    for keys in ["f5", "f6", "ctrl+n", "ctrl+k", "ctrl+c", "escape"] {
+        assert_eq!(found(keys), None, "{keys}");
+    }
+    assert_eq!(found("f7").as_deref(), Some("c"));
+    assert_eq!(found("ctrl+shift+c").as_deref(), Some("edit.copy"));
+    assert_eq!(found("ctrl+`").as_deref(), Some("view.terminal"));
 }

@@ -100,6 +100,32 @@ impl Schema {
             )
             .words("shell console command line bash powershell")
             .needs_trust(),
+            new(
+                "terminal.history_lines",
+                Kind::Int { min: 0, max: 100_000 },
+                // Three terminals with a full history take 40 MB in a wide window.
+                Int(3000),
+                "Lines a new terminal keeps above its screen. 1000 lines take up to 4 MB.",
+            )
+            .words("scrollback buffer scroll back memory console")
+            .layers(personal),
+            new(
+                "terminal.font_size",
+                Kind::Number { min: 0.0, max: 72.0 },
+                Float(0.0),
+                "Size of the terminal's text; 0 for the size of the editor text.",
+            )
+            .words("console text bigger smaller larger zoom")
+            .layers(personal),
+            new(
+                "terminal.clipboard_write",
+                Kind::Bool,
+                Bool(false),
+                "Let programs in the terminal put text on the clipboard. They can never read it.",
+            )
+            .words("copy osc 52 console")
+            .layers(personal)
+            .needs_trust(),
         ];
         let mut schema = Schema::new();
         for setting in all {

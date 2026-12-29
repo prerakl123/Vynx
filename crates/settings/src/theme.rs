@@ -61,6 +61,22 @@ tokens! {
     SyntaxOperator => "syntax.operator",
     SyntaxPunctuation => "syntax.punctuation",
     SyntaxAttribute => "syntax.attribute",
+    TerminalBlack => "terminal.black",
+    TerminalRed => "terminal.red",
+    TerminalGreen => "terminal.green",
+    TerminalYellow => "terminal.yellow",
+    TerminalBlue => "terminal.blue",
+    TerminalMagenta => "terminal.magenta",
+    TerminalCyan => "terminal.cyan",
+    TerminalWhite => "terminal.white",
+    TerminalBrightBlack => "terminal.bright_black",
+    TerminalBrightRed => "terminal.bright_red",
+    TerminalBrightGreen => "terminal.bright_green",
+    TerminalBrightYellow => "terminal.bright_yellow",
+    TerminalBrightBlue => "terminal.bright_blue",
+    TerminalBrightMagenta => "terminal.bright_magenta",
+    TerminalBrightCyan => "terminal.bright_cyan",
+    TerminalBrightWhite => "terminal.bright_white",
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
