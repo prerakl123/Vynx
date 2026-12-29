@@ -412,7 +412,7 @@ fn components_add_settings_later() {
 fn schema_search_documentation_and_completion() {
     let schema = Schema::builtin();
     // Every declaration was accepted.
-    assert_eq!(schema.settings().len(), 18);
+    assert_eq!(schema.settings().len(), 19);
     let first = |query| schema.search(query).first().map(|s| &*s.id);
     assert_eq!(first("make the text bigger"), Some("editor.font_size"));
     assert_eq!(first("tab width"), Some("editor.tab_size"));

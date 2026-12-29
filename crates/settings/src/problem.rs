@@ -58,7 +58,7 @@ macro_rules! details {
             /// Words from a file, the system or the TOML reader, shown as they are.
             Text(String),
             /// The least and greatest value.
-            Range(Box<str>, Box<str>),
+            Range(Box<(String, String)>),
             Layer(Layer),
             $($name,)*
         }
@@ -107,7 +107,7 @@ impl fmt::Display for Detail {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Detail::Text(text) => f.write_str(text),
-            Detail::Range(least, most) => write!(f, "from {least} to {most}"),
+            Detail::Range(ends) => write!(f, "from {} to {}", ends.0, ends.1),
             Detail::Layer(layer) => f.write_str(layer.name()),
             other => f.write_str(other.english().unwrap_or_default()),
         }
@@ -121,10 +121,10 @@ impl Detail {
                 w.u8(0);
                 w.str(text);
             }
-            Detail::Range(least, most) => {
+            Detail::Range(ends) => {
                 w.u8(1);
-                w.str(least);
-                w.str(most);
+                w.str(&ends.0);
+                w.str(&ends.1);
             }
             Detail::Layer(layer) => {
                 w.u8(2);
@@ -140,7 +140,7 @@ impl Detail {
     pub(crate) fn read(r: &mut Reader) -> Option<Self> {
         Some(match r.u8()? {
             0 => Detail::Text(r.str()?),
-            1 => Detail::Range(r.str()?.into(), r.str()?.into()),
+            1 => Detail::Range(Box::new((r.str()?, r.str()?))),
             2 => Detail::Layer(*Layer::ALL.get(r.u8()? as usize)?),
             3 => Detail::PLAIN.get(r.u8()? as usize)?.clone(),
             _ => return None,

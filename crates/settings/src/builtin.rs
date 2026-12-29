@@ -70,6 +70,9 @@ impl Schema {
             new("cursor.glide", Kind::Bool, Bool(true), "Move the cursor smoothly to its new place.")
                 .words("caret smooth animation slide")
                 .layers(personal),
+            new("cursor.stretch", Kind::Bool, Bool(false), "Smear the cursor along its way on long jumps.")
+                .words("caret smear trail tail animation")
+                .layers(personal),
             new("motion.enabled", Kind::Bool, Bool(true), "Show animations and transitions.")
                 .words("animation effects reduce disable transitions")
                 .layers(personal),

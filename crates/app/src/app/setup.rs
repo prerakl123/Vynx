@@ -252,6 +252,8 @@ impl App {
 
     pub(super) fn focus_changed(&mut self, active: bool) {
         if active {
+            // And the settings of the system.
+            self.ask_system();
             // Someone may have changed the files in another program.
             if self.now().saturating_sub(self.config_read) > FRESH {
                 self.change(Change::Reload);

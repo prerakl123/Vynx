@@ -49,11 +49,29 @@ const DIVIDER: f32 = 2.0;
 
 /// What another thread has finished.
 enum Message {
-    Saved { file: FileId, path: Option<PathBuf>, outcome: SaveOutcome, quiet: bool },
-    Opened { path: PathBuf, result: Result<Document>, at: Option<files::Spot> },
+    Saved {
+        file: FileId,
+        path: Option<PathBuf>,
+        outcome: SaveOutcome,
+        quiet: bool,
+    },
+    Opened {
+        path: PathBuf,
+        result: Result<Document>,
+        at: Option<files::Spot>,
+    },
     Begun(Box<place::Begun>),
-    Configured { config: Box<Config>, applied: Applied, error: Option<editor_settings::Error> },
-    Previewed { name: String, theme: Arc<Theme> },
+    Configured {
+        config: Box<Config>,
+        applied: Applied,
+        error: Option<editor_settings::Error>,
+    },
+    /// What the system says about reduced motion.
+    System(Option<bool>),
+    Previewed {
+        name: String,
+        theme: Arc<Theme>,
+    },
     Listed(list::Listed),
     Matched(list::Matched),
     Used(Frecency),
@@ -288,6 +306,9 @@ pub struct App {
     last_input: Duration,
     /// Set by the command or the start option; the setting counts otherwise.
     motion: Option<bool>,
+    /// How to ask the system about reduced motion, and what it said last.
+    system: Option<fn() -> Option<bool>>,
+    reduced: bool,
     window_active: bool,
     clicks: (Duration, u32, f32, f32),
     /// Pane and pointer position of a mouse selection.
@@ -411,6 +432,8 @@ impl App {
             ahead: Duration::ZERO,
             last_input: Duration::ZERO,
             motion,
+            system: None,
+            reduced: false,
             window_active: true,
             clicks: (Duration::ZERO, 0, 0.0, 0.0),
             drag: None,
@@ -672,7 +695,29 @@ impl App {
     }
 
     fn animate(&self) -> bool {
-        self.motion.unwrap_or(self.applied.prefs.motion)
+        let prefs = &self.applied.prefs;
+        // What someone chose here wins over what the system says.
+        self.motion.unwrap_or(prefs.motion && (prefs.motion_chosen || !self.reduced))
+    }
+
+    /// Asks the system from now on, without ever waiting for the answer.
+    pub fn follow_system(&mut self, ask: fn() -> Option<bool>) {
+        self.system = Some(ask);
+        self.ask_system();
+    }
+
+    /// A thread of its own that nobody waits for: a system that never answers must not
+    /// keep the window from closing.
+    pub(crate) fn ask_system(&self) {
+        let Some(ask) = self.system else { return };
+        let (sender, ui) = (self.sender.clone(), self.ui.clone());
+        let job = move || {
+            if sender.send(Message::System(ask())).is_ok() {
+                let _ = ui.upgrade_in_event_loop(|ui| ui.invoke_messages());
+            }
+        };
+        // Without a thread the settings alone decide.
+        let _ = std::thread::Builder::new().name("system".into()).spawn(job);
     }
 
     pub fn act(&mut self, action: Action) {

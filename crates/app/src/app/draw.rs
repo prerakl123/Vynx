@@ -34,6 +34,24 @@ fn hash(value: impl Hash) -> u64 {
     hasher.finish()
 }
 
+/// Columns or lines that a jump must cover to leave a smear.
+const LONG_JUMP: (f64, f64) = (8.0, 3.0);
+
+/// Draws the cursor back to where it was a moment ago, along the longer way only: a box
+/// over both ends of a slanting jump would be a block, not a smear.
+fn stretch(cursor: &mut CursorUi, dx: f32, dy: f32) {
+    let (length, way) = if dx.abs() >= dy.abs() { (&mut cursor.width, dx) } else { (&mut cursor.height, dy) };
+    *length += way.abs();
+    if way > 0.0 {
+        if dx.abs() >= dy.abs() {
+            cursor.x -= way;
+        } else {
+            cursor.y -= way;
+        }
+    }
+    cursor.strength *= 0.6;
+}
+
 /// Changes only what differs, so that only that is drawn again.
 fn update<T: Clone + PartialEq + 'static>(model: &VecModel<T>, new: Vec<T>) {
     while model.row_count() > new.len() {
@@ -391,6 +409,7 @@ impl App {
         let now = self.now();
         let (line, column) = (self.painter.line as f32, self.painter.column);
         let mut cursors = Vec::new();
+        let smears = self.applied.prefs.stretch && self.animate();
         while self.models.panes.row_count() > self.panes.len() {
             self.models.panes.remove(self.models.panes.row_count() - 1);
         }
@@ -400,7 +419,7 @@ impl App {
             let top = pane.top.position(now);
             let main = view.main();
             let (style, border) = (self.applied.prefs.cursor, self.applied.prefs.cursor_width);
-            let mut place = |x: f32, y: f64, wide: f32, target: bool| {
+            let place = |x: f32, y: f64, wide: f32, target: bool| {
                 let y = ((y - top) as f32 * line).round();
                 let (from, to) = (y.max(0.0), (y + line).min(pane.rect.height * self.scale));
                 let inside = x >= pane.columns.text as f32 - 1.0 && x < pane.columns.width as f32;
@@ -412,7 +431,7 @@ impl App {
                     let height = (to - from) / self.scale;
                     let wide = wide.round() / self.scale;
                     let filled = CursorUi { x, y, width: wide, height, border: 0.0, strength: 1.0, live };
-                    cursors.push(match style {
+                    return Some(match style {
                         CursorStyle::Bar => CursorUi { width: border, ..filled },
                         CursorStyle::Block => CursorUi { strength: 0.5, ..filled },
                         CursorStyle::Outline => CursorUi { border, ..filled },
@@ -423,6 +442,7 @@ impl App {
                         },
                     });
                 }
+                None
             };
             for s in view.selections() {
                 let Some((number, row)) = pane.row_of(s.head) else { continue };
@@ -435,11 +455,29 @@ impl App {
                 let wide = next.map_or(0.0, |n| (row.line.cursor(n, pane.columns, column) - x).abs());
                 let wide = if wide < column / 2.0 { column } else { wide };
                 if *s == main && live {
-                    place(pane.cursor.0.position(now) as f32, pane.cursor.1.position(now), wide, false);
+                    let (across, down) = &pane.cursor;
+                    let mut drawn = place(across.position(now) as f32, down.position(now), wide, false);
                     // Input-method windows open where the cursor will be.
                     place(x, number as f64, wide, true);
+                    let long =
+                        across.distance() >= LONG_JUMP.0 * column as f64 || down.distance() >= LONG_JUMP.1;
+                    if smears
+                        && long
+                        && let Some(cursor) = &mut drawn
+                    {
+                        let dx = (across.position(now) - across.tail(now)) as f32 / self.scale;
+                        let dy = (down.position(now) - down.tail(now)) as f32 * line / self.scale;
+                        stretch(cursor, dx, dy);
+                        // Never over the line numbers or out of the pane.
+                        let left = pane.rect.x + pane.columns.text as f32 / self.scale;
+                        let (x, y) = (cursor.x.max(left), cursor.y.max(pane.rect.y));
+                        cursor.width = (cursor.x + cursor.width).min(pane.rect.x + pane.rect.width) - x;
+                        cursor.height = (cursor.y + cursor.height).min(pane.rect.y + pane.rect.height) - y;
+                        (cursor.x, cursor.y) = (x, y);
+                    }
+                    cursors.extend(drawn);
                 } else {
-                    place(x, number as f64, wide, false);
+                    cursors.extend(place(x, number as f64, wide, false));
                 }
             }
         }

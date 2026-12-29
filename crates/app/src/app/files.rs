@@ -294,6 +294,7 @@ impl App {
                 Message::Listed(listed) => self.listed(listed),
                 Message::Matched(matched) => self.matched(matched),
                 Message::Used(used) => self.used = Some(used),
+                Message::System(reduced) => self.reduced = reduced == Some(true),
                 Message::Looked(looked) => self.looked(looked),
                 Message::Found(found) => self.found(found),
             }

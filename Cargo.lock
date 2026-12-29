@@ -1108,9 +1108,11 @@ dependencies = [
  "editor-settings",
  "editor-text",
  "editor-view",
+ "objc2 0.6.5",
  "png",
  "slint",
  "tempfile",
+ "zbus",
 ]
 
 [[package]]

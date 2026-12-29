@@ -89,7 +89,7 @@ impl Kind {
         use ProblemKind::{BadChoice, OutOfRange, WrongType};
         let wrong = |expected| Err((WrongType, expected));
         let range = |least: &dyn fmt::Display, most: &dyn fmt::Display| {
-            Err((OutOfRange, Detail::Range(least.to_string().into(), most.to_string().into())))
+            Err((OutOfRange, Detail::Range(Box::new((least.to_string(), most.to_string())))))
         };
         match (self, value) {
             (Kind::Bool, Value::Bool(_)) => Ok(value.clone()),

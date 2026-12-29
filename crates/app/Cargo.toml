@@ -22,5 +22,13 @@ slint = { version = "1.19.1", default-features = false, features = [
 ] }
 tempfile = "3"
 
+# Only to ask the system whether motion should be reduced. Both are in the tree already,
+# for accessibility and the clipboard.
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+
 [dev-dependencies]
 png = "0.18"

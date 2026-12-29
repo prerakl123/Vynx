@@ -775,32 +775,36 @@ slint::slint! {
                     clicked => { root.result-clicked(i); }
                 }
             }
-            HorizontalLayout {
+            // Placed by hand: whether the position fits must not depend on the layout.
+            Rectangle {
                 height: 24px;
-                padding-left: 12px;
-                padding-right: 12px;
-                spacing: 20px;
-                words := PanelText {
-                    text: root.status;
-                    horizontal-stretch: 1;
-                    overflow: elide;
-                    accessible-live-region: AccessibleLiveness.polite;
-                }
-                // Where the cursor is gives way to a message that needs the room.
-                place := PanelText {
-                    property <bool> room:
-                        words.preferred-width + self.preferred-width + about.preferred-width + 64px <= root.width;
-                    text: root.position;
-                    visible: self.room;
-                    min-width: self.room ? self.preferred-width : 0px;
-                    max-width: self.room ? self.preferred-width : 0px;
-                }
                 about := PanelText {
+                    x: parent.width - self.width - 12px;
+                    width: self.preferred-width;
+                    height: 100%;
                     text: Labels.about;
                     accessible-role: button;
                     accessible-label: self.text;
                     accessible-action-default => { root.command("help.about"); }
                     TouchArea { mouse-cursor: pointer; clicked => { root.command("help.about"); } }
+                }
+                // Where the cursor is gives way to a message that needs the room.
+                place := PanelText {
+                    property <bool> room:
+                        words.preferred-width + self.preferred-width + about.preferred-width + 64px <= parent.width;
+                    x: about.x - self.width - 20px;
+                    width: self.room ? self.preferred-width : 0px;
+                    height: 100%;
+                    text: root.position;
+                    visible: self.room;
+                }
+                words := PanelText {
+                    x: 12px;
+                    width: (place.room ? place.x : about.x) - 32px;
+                    height: 100%;
+                    text: root.status;
+                    overflow: elide;
+                    accessible-live-region: AccessibleLiveness.polite;
                 }
             }
         }

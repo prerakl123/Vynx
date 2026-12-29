@@ -457,7 +457,7 @@ fn detail(detail: &Detail) -> String {
         Detail::None => return String::new(),
         // Syntax errors come with a drawing of the place below the first line.
         Detail::Text(words) => return words.lines().next().unwrap_or_default().to_owned(),
-        Detail::Range(least, most) => return fill(Key::DetailRange, &[least, most]),
+        Detail::Range(ends) => return fill(Key::DetailRange, &[&ends.0, &ends.1]),
         Detail::Layer(layer) => match layer {
             Layer::Default => Key::LayerDefault,
             Layer::Mode => Key::LayerMode,

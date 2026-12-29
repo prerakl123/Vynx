@@ -31,6 +31,7 @@ mod report;
 mod script;
 mod session;
 mod strings;
+mod system;
 #[cfg(test)]
 mod tests;
 mod theme;
@@ -170,6 +171,10 @@ fn run(mut options: Options, began: Instant) -> Result<(), Box<dyn Error>> {
     if let Some(dir) = elsewhere {
         let warning = fill(Key::RecoveryElsewhere, &[&dir.to_string_lossy()]);
         app.borrow_mut().warn(warning);
+    }
+    // The timed test must measure the same on every machine.
+    if !options.script {
+        app.borrow_mut().follow_system(system::reduced_motion);
     }
     let script = options.script.then(|| script::start(&app, began));
     ui.run()?;

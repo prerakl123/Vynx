@@ -8,8 +8,8 @@ use crate::{
     theme::Theme,
 };
 use editor_settings::{
-    Context, Cost, Error, Keymap, KeymapSources, Language, LoadedLanguage, Platform, Problem, ProblemKind,
-    Schema, Settings, Sources, Theme as Named, Value,
+    Context, Cost, Error, Keymap, KeymapSources, Language, Layer, LoadedLanguage, Platform, Problem,
+    ProblemKind, Schema, Settings, Sources, Theme as Named, Value,
 };
 use std::{
     fs,
@@ -54,7 +54,11 @@ pub struct Prefs {
     pub cursor_width: f32,
     pub blink: bool,
     pub glide: bool,
+    /// Smear the cursor on long jumps.
+    pub stretch: bool,
     pub motion: bool,
+    /// Someone set it, so it counts whatever the system says.
+    pub motion_chosen: bool,
     pub autosave: Autosave,
     pub trailing_newline: bool,
 }
@@ -63,6 +67,8 @@ impl Prefs {
     fn new(settings: &Settings) -> Self {
         // Every one of these is declared with this type, so the fallbacks are never used.
         let get = |id: &str| settings.get(id, Context::default());
+        let chosen =
+            |id| settings.explain(id, Context::default()).is_some_and(|e| e.winner != Layer::Default);
         let yes = |id| get(id).and_then(Value::as_bool).unwrap_or(true);
         let number = |id| get(id).and_then(Value::as_float).unwrap_or(1.0) as f32;
         let text = |id| get(id).and_then(Value::as_str).unwrap_or_default();
@@ -86,7 +92,9 @@ impl Prefs {
             cursor_width: number("cursor.width"),
             blink: yes("cursor.blink"),
             glide: yes("cursor.glide"),
+            stretch: yes("cursor.stretch"),
             motion: yes("motion.enabled") && text("performance.preset") != "saver",
+            motion_chosen: chosen("motion.enabled"),
             autosave: match text("files.autosave") {
                 "after_delay" => Autosave::AfterDelay,
                 "on_focus_change" => Autosave::OnFocusChange,

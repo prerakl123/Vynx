@@ -5,6 +5,8 @@ use std::{f32::consts::TAU, time::Duration};
 
 /// Every glide ends within this, below the limit of 150 ms (D-025).
 pub const GLIDE: Duration = Duration::from_millis(120);
+/// How far behind the far end of a smear is, in time.
+const SMEAR: Duration = Duration::from_millis(30);
 /// Stiffness of the spring. At the end of [`GLIDE`] less than 1% of the way is left.
 const SPRING: f64 = 60.0;
 
@@ -39,6 +41,18 @@ impl Glide {
 
     pub fn position(&self, now: Duration) -> f64 {
         self.state(now).0
+    }
+
+    /// The length of the whole way.
+    pub fn distance(&self) -> f64 {
+        (self.to - self.from).abs()
+    }
+
+    /// Where the value was a moment ago: the far end of the smear behind it. The same
+    /// as the position once it has arrived.
+    pub fn tail(&self, now: Duration) -> f64 {
+        let then = now.saturating_sub(SMEAR).max(self.began);
+        if self.finished(now) { self.to } else { self.position(then) }
     }
 
     pub fn finished(&self, now: Duration) -> bool {
@@ -133,6 +147,14 @@ mod tests {
     fn long_jumps_start_near_their_end() {
         let glide = Glide::still(0.0).toward(1e7, 40.0, ms(0));
         assert_eq!(glide.position(ms(0)), 1e7 - 40.0);
+    }
+
+    #[test]
+    fn the_smear_trails_behind_and_closes_up() {
+        let glide = Glide::still(10.0).toward(100.0, 1e9, ms(0));
+        assert_eq!((glide.distance(), glide.tail(ms(0))), (90.0, 10.0));
+        assert!(glide.tail(ms(40)) < glide.position(ms(40)));
+        assert_eq!(glide.tail(GLIDE), glide.position(GLIDE));
     }
 
     #[test]

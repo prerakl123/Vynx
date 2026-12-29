@@ -1169,3 +1169,59 @@ fn another_editors_shortcuts_can_be_chosen_and_work_at_once() {
     test.held(Key::Control, "a");
     assert_eq!(test.selections(), [(0, 3)]);
 }
+
+// Motion.
+
+#[test]
+fn a_long_jump_can_stretch_the_cursor() {
+    let text = format!("{}\nshort\n", "x".repeat(60));
+    for (settings, stretches) in [("", false), ("cursor.stretch = true\n", true)] {
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let mut test = Test::project(&[("a", &text)], settings);
+                test.app.borrow_mut().open(test.dir.path().join("project/a"));
+                test.background().wait(300);
+                let width = |test: &Test| slint::Model::row_data(&test.ui.get_cursors(), 0).unwrap().width;
+                let bar = width(&test);
+                test.key(Key::End).wait(25);
+                assert_eq!(width(&test) > bar * 4.0, stretches, "{} of {bar}", width(&test));
+                test.shot("stretch");
+                test.wait(200);
+                assert_eq!(width(&test), bar);
+                // A single letter is not a long way.
+                test.key(Key::LeftArrow).wait(10);
+                assert_eq!(width(&test), bar);
+            });
+        });
+    }
+}
+
+#[test]
+fn the_system_can_ask_for_less_motion_and_a_setting_wins() {
+    let glides = |test: &mut Test| {
+        test.held(Key::Control, Key::Home).wait(300);
+        let caret = |test: &Test| slint::Model::row_data(&test.ui.get_cursors(), 0).unwrap().x;
+        let start = caret(test);
+        test.key(Key::End).wait(20);
+        let midway = caret(test);
+        test.wait(300);
+        assert!(caret(test) > start);
+        midway < caret(test)
+    };
+    for (settings, moves) in [("", false), ("motion.enabled = true\n", true)] {
+        std::thread::scope(|scope| {
+            scope.spawn(|| {
+                let mut test = Test::project(&[("a", "a long enough line of text\n")], settings);
+                test.app.borrow_mut().open(test.dir.path().join("project/a"));
+                test.background();
+                assert!(glides(&mut test));
+                test.app.borrow_mut().follow_system(|| Some(true));
+                for _ in 0..500 {
+                    std::thread::sleep(Duration::from_millis(2));
+                    test.app.borrow_mut().receive();
+                }
+                assert_eq!(glides(&mut test), moves, "{settings:?}");
+            });
+        });
+    }
+}
