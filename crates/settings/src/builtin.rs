@@ -1,6 +1,10 @@
 //! The settings of the editor itself.
 
-use crate::{Kind, Layers, Schema, Setting, Value};
+use crate::{Keymap, Kind, Layers, Schema, Setting, Value};
+
+fn presets() -> Kind {
+    Kind::Choice(Keymap::preset_names().map(Into::into).collect())
+}
 
 fn text(v: &str) -> Value {
     Value::Str(v.to_owned())
@@ -89,7 +93,7 @@ impl Schema {
             new("appearance.theme", Kind::String, text("dark"), "Name of the colour theme.")
                 .words("color colour dark light mode contrast look")
                 .layers(personal),
-            new("keys.preset", Kind::choice(&["default"]), text("default"), "Base set of shortcuts.")
+            new("keys.preset", presets(), text("default"), "Base set of shortcuts.")
                 .words("keyboard shortcuts keymap bindings hotkeys")
                 .layers(personal),
             new(

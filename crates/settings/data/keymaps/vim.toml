@@ -1,0 +1,41 @@
+# For people coming from Vim. There is no modal editing yet: these are only the keys
+# that mean something without modes. Read on top of the default preset.
+unbind = [
+  # Ctrl+W starts the window commands; close a file with Ctrl+F4, or ⌘W.
+  { keys = "ctrl+w" },
+  # Ctrl+H deletes left.
+  { keys = "ctrl+h" },
+  # Ctrl+N and Ctrl+P move in lists.
+  { keys = "ctrl+n" },
+  { keys = "ctrl+p" },
+]
+
+bind = [
+  { keys = "ctrl+f4", command = "tab.close", when = "!mac" },
+  { keys = "ctrl+w v", command = "view.split" },
+  { keys = "ctrl+w s", command = "view.split_down" },
+  { keys = "ctrl+w c", command = "view.close_pane" },
+  { keys = "ctrl+w q", command = "view.close_pane" },
+  { keys = "ctrl+w w", command = "view.next_pane" },
+  { keys = "ctrl+w ctrl+w", command = "view.next_pane" },
+  { keys = "ctrl+w shift+w", command = "view.previous_pane" },
+
+  { keys = "ctrl+h", command = "edit.backspace", when = "editor" },
+  { keys = "ctrl+shift+h", command = "search.replace", when = "!mac" },
+  { keys = "ctrl+r", command = "edit.redo", when = "editor" },
+
+  { keys = "ctrl+n", command = "file.new", when = "!mac && !list && !results && !completion" },
+  { keys = "ctrl+p", command = "palette.files", when = "!mac && !list && !results && !completion" },
+  { keys = "ctrl+n", command = "list.next", when = "list || results" },
+  { keys = "ctrl+p", command = "list.previous", when = "list || results" },
+
+  { keys = "ctrl+[", command = "list.close", when = "list" },
+  { keys = "ctrl+[", command = "completion.close", when = "completion" },
+  { keys = "ctrl+[", command = "search.close", when = "search && !list && !question && !completion" },
+  { keys = "ctrl+[", command = "question.close", when = "question && !list && !completion" },
+  { keys = "ctrl+[", command = "select.single", when = "editor && !search && !question && !completion" },
+
+  { keys = "ctrl+]", command = "go.definition", when = "editor" },
+  { keys = "ctrl+t", command = "go.back", when = "editor" },
+  { keys = "ctrl+^", command = "tab.previous" },
+]

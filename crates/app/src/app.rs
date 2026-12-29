@@ -750,6 +750,7 @@ impl App {
             Action::Files => self.open_list(list::Kind::Files),
             Action::GoToLine => self.open_list(list::Kind::Line),
             Action::Themes => self.open_list(list::Kind::Themes),
+            Action::Presets => self.open_list(list::Kind::Presets),
             Action::ConfigFiles => self.open_list(list::Kind::Config),
             Action::Problems => self.open_list(list::Kind::Problems),
             Action::Step(by) if self.list.is_some() => self.step_list(by),

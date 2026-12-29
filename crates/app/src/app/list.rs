@@ -4,14 +4,17 @@
 //! of each at a time, and always with what was typed last.
 
 use super::{App, Message, Travel, files::Spot};
+use crate::NAME;
 use crate::{
-    commands, keys,
+    commands,
+    config::Change,
+    keys,
     paths::project_settings,
     strings::{self, Key, fill, text},
     ui::{LineUi, PartUi},
 };
 use editor_search::{Batch, Cancel, Finder, Frecency, Options, Summary, list_files};
-use editor_settings::Binding;
+use editor_settings::{Binding, Keymap, Value};
 use slint::{ModelRc, SharedString, VecModel};
 use std::{
     ops::ControlFlow,
@@ -33,6 +36,7 @@ pub(super) enum Kind {
     Commands,
     Files,
     Themes,
+    Presets,
     Line,
     Config,
     Problems,
@@ -43,6 +47,7 @@ enum Target {
     Command(&'static str),
     File(PathBuf, Option<usize>),
     Theme(String),
+    Preset(&'static str),
 }
 
 struct Item {
@@ -182,6 +187,19 @@ pub(super) fn cut(
     out
 }
 
+/// Names of other editors are theirs, but stand among the translated texts all the same.
+fn preset_title(id: &str) -> String {
+    let key = match id {
+        "vscode" => Key::PresetVsCode,
+        "jetbrains" => Key::PresetJetBrains,
+        "sublime" => Key::PresetSublime,
+        "emacs" => Key::PresetEmacs,
+        "vim" => Key::PresetVim,
+        _ => return NAME.into(),
+    };
+    text(key).into()
+}
+
 fn now() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs())
 }
@@ -208,6 +226,12 @@ impl App {
                     })
                     .collect()
             }
+            Kind::Presets => Keymap::preset_names()
+                .map(|id| {
+                    let hint = if id == self.applied.preset { text(Key::CurrentTheme) } else { "" };
+                    item(preset_title(id), hint, Target::Preset(id))
+                })
+                .collect(),
             Kind::Config => {
                 let mut files = vec![
                     (Key::UserSettings, self.paths.settings()),
@@ -264,6 +288,7 @@ impl App {
                 Kind::Commands => text(Key::ListCommands).into(),
                 Kind::Files => text(Key::ListFiles).into(),
                 Kind::Themes => text(Key::ListThemes).into(),
+                Kind::Presets => text(Key::ListPresets).into(),
                 Kind::Config => text(Key::ListConfig).into(),
                 Kind::Problems => text(Key::ListProblems).into(),
                 Kind::Line => fill(Key::ListLine, &[&self.work.focused().1.text().line_count().to_string()]),
@@ -530,6 +555,7 @@ impl App {
             Target::File(path, line) if !path.as_os_str().is_empty() => {
                 self.open_path(path, line.map(|line| Spot { line, column: 0, len: 0 }));
             }
+            Target::Preset(id) => self.change(Change::Set("keys.preset", Value::Str(id.into()))),
             Target::File(..) | Target::Theme(_) => {}
         }
         self.refresh(Travel::Jump);

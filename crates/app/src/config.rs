@@ -101,6 +101,8 @@ impl Prefs {
 #[derive(Clone)]
 pub struct Applied {
     pub prefs: Prefs,
+    /// The shortcut preset in use.
+    pub preset: String,
     pub keymap: Arc<Keymap>,
     pub theme: Arc<Theme>,
     pub problems: Arc<Vec<Problem>>,
@@ -124,6 +126,8 @@ pub struct Config {
     project: Option<PathBuf>,
     settings: Settings,
     keymap: Arc<Keymap>,
+    /// The preset it was made from.
+    preset: String,
     theme: Arc<Theme>,
     theme_problems: Vec<Problem>,
     trusted: bool,
@@ -145,7 +149,8 @@ impl Config {
             Settings::load(Schema::builtin(), sources, trusted)
         });
         files.extend(settings.costs());
-        let keymap = watch.step(&mut steps, Key::StepKeymap, true, || keymap(&paths));
+        let preset = setting_text(&settings, "keys.preset");
+        let keymap = watch.step(&mut steps, Key::StepKeymap, true, || keymap(&paths, &preset));
         files.extend_from_slice(keymap.costs());
         let theme = watch.step(&mut steps, Key::StepTheme, true, || {
             let name = theme_name(&settings);
@@ -155,6 +160,7 @@ impl Config {
         let config = Self {
             settings,
             keymap: Arc::new(keymap),
+            preset,
             theme: Arc::new((&theme.theme).into()),
             theme_problems: theme.problems,
             paths,
@@ -181,6 +187,7 @@ impl Config {
         let missing = missing.filter(|c| !c.exists).map(|c| c.file).collect();
         Applied {
             prefs: Prefs::new(&self.settings),
+            preset: self.preset.clone(),
             keymap: self.keymap.clone(),
             theme: self.theme.clone(),
             problems: Arc::new(problems),
@@ -195,6 +202,9 @@ impl Config {
         match change {
             Change::Set(id, value) => {
                 self.settings.set(id, Some(value), None)?;
+                if self.preset != setting_text(&self.settings, "keys.preset") {
+                    self.load_keymap();
+                }
                 // Nothing else can have changed the theme file, so look only at the name.
                 if self.theme.name != theme_name(&self.settings) {
                     self.load_theme();
@@ -208,15 +218,19 @@ impl Config {
             }
             Change::Reload => {
                 self.settings.reload();
-                let keymap = keymap(&self.paths);
-                if keymap.bindings() != self.keymap.bindings() || keymap.problems() != self.keymap.problems()
-                {
-                    self.keymap = Arc::new(keymap);
-                }
+                self.load_keymap();
                 self.load_theme();
             }
         }
         Ok(())
+    }
+
+    fn load_keymap(&mut self) {
+        self.preset = setting_text(&self.settings, "keys.preset");
+        let new = keymap(&self.paths, &self.preset);
+        if new.bindings() != self.keymap.bindings() || new.problems() != self.keymap.problems() {
+            self.keymap = Arc::new(new);
+        }
     }
 
     fn load_theme(&mut self) {
@@ -228,9 +242,13 @@ impl Config {
     }
 }
 
+fn setting_text(settings: &Settings, id: &str) -> String {
+    let value = settings.get(id, Context::default()).and_then(Value::as_str);
+    value.unwrap_or_default().to_owned()
+}
+
 fn theme_name(settings: &Settings) -> String {
-    let name = settings.get("appearance.theme", Context::default()).and_then(Value::as_str);
-    name.unwrap_or_default().to_owned()
+    setting_text(settings, "appearance.theme")
 }
 
 pub fn load_theme(paths: &Paths, name: &str) -> (Theme, Vec<Problem>) {
@@ -238,8 +256,13 @@ pub fn load_theme(paths: &Paths, name: &str) -> (Theme, Vec<Problem>) {
     ((&loaded.theme).into(), loaded.problems)
 }
 
-fn keymap(paths: &Paths) -> Keymap {
-    let sources = KeymapSources { preset: None, user: Some(paths.keys()), cache: Some(paths.keys_cache()) };
+fn keymap(paths: &Paths, preset: &str) -> Keymap {
+    let sources = KeymapSources {
+        name: preset.into(),
+        user: Some(paths.keys()),
+        cache: Some(paths.keys_cache()),
+        ..KeymapSources::default()
+    };
     Keymap::load(Platform::current(), &sources)
 }
 

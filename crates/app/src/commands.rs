@@ -44,6 +44,7 @@ pub enum Action {
     Files,
     GoToLine,
     Themes,
+    Presets,
     ConfigFiles,
     Problems,
     /// Moves in the open list, by lines or by pages.
@@ -176,6 +177,7 @@ pub static COMMANDS: &[Command] = &[
     new("settings.files", Key::DoConfigFiles, Action::ConfigFiles),
     new("settings.problems", Key::DoProblems, Action::Problems),
     new("keys.open", Key::DoKeys, Action::OpenKeys),
+    new("keys.choose_preset", Key::DoPreset, Action::Presets),
     new("theme.choose", Key::DoTheme, Action::Themes),
     new("project.trust", Key::DoTrust, Action::Trust(true)),
     new("project.untrust", Key::DoUntrust, Action::Trust(false)),

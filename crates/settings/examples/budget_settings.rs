@@ -89,7 +89,13 @@ fn load_settings(dir: &Path, components: Vec<Setting>) -> Outcome<Settings> {
 }
 
 fn keymap_sources(dir: &Path) -> KeymapSources {
-    KeymapSources { preset: None, user: Some(dir.join("keys.toml")), cache: Some(dir.join("cache/keys.bin")) }
+    KeymapSources {
+        // The preset with the most of its own, so that the measure covers one.
+        name: "emacs".into(),
+        user: Some(dir.join("keys.toml")),
+        cache: Some(dir.join("cache/keys.bin")),
+        ..KeymapSources::default()
+    }
 }
 
 fn prepare(id: &str, dir: &Path) -> Outcome<()> {

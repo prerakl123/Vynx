@@ -12,6 +12,14 @@ use std::{
 use toml_edit::{Item, TableLike};
 
 const DEFAULT: &str = include_str!("../data/keymaps/default.toml");
+/// What people coming from another editor expect, read on top of the default.
+const PRESETS: [(&str, &str); 5] = [
+    ("vscode", include_str!("../data/keymaps/vscode.toml")),
+    ("jetbrains", include_str!("../data/keymaps/jetbrains.toml")),
+    ("sublime", include_str!("../data/keymaps/sublime.toml")),
+    ("emacs", include_str!("../data/keymaps/emacs.toml")),
+    ("vim", include_str!("../data/keymaps/vim.toml")),
+];
 const MAX_SEQUENCE: usize = 4;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -250,7 +258,10 @@ pub struct Conflict<'a> {
 
 #[derive(Clone, Default, Debug)]
 pub struct KeymapSources {
-    /// A preset file to use instead of the built-in one.
+    /// The built-in preset to use, as [`Keymap::preset_names`] has it; empty or unknown
+    /// means the default.
+    pub name: String,
+    /// A preset file to use instead of the built-in ones.
     pub preset: Option<PathBuf>,
     pub user: Option<PathBuf>,
     pub cache: Option<PathBuf>,
@@ -383,29 +394,38 @@ pub struct Keymap {
 impl Keymap {
     /// Never fails: entries that cannot be used are reported and left out.
     pub fn load(platform: Platform, sources: &KeymapSources) -> Keymap {
-        let paths = [(sources.preset.as_deref(), false), (sources.user.as_deref(), true)];
+        let preset = sources.preset.as_deref();
+        let named = PRESETS.iter().find(|p| p.0 == sources.name && preset.is_none()).map(|p| p.1);
+        // The base, what a named preset changes in it, and what the user changes.
+        let layers: [(Option<&Path>, Option<&str>, bool); 3] = [
+            (preset, preset.is_none().then_some(DEFAULT), false),
+            (None, named, false),
+            (sources.user.as_deref(), None, true),
+        ];
         let mut key = Writer::default();
         key.str("keymap");
-        key.u32(crc32fast::hash(DEFAULT.as_bytes()));
-        for (path, _) in paths {
+        for (path, builtin, _) in layers {
+            key.u32(builtin.map_or(0, |text| crc32fast::hash(text.as_bytes())));
             key.u8(path.is_some() as u8);
             key.bytes(path.map_or(&[], |p| p.as_os_str().as_encoded_bytes()));
         }
         let key = key.into_bytes();
 
         let cached = sources.cache.as_deref().and_then(|c| cache::load::<File>(c, &key));
-        let mut cached = cached.filter(|c| c.len() == paths.len()).map(Vec::into_iter);
+        let mut cached = cached.filter(|c| c.len() == layers.len()).map(Vec::into_iter);
         let (mut dirty, mut from_cache) = (false, cached.is_some());
-        let files: Vec<(Unit<File>, Option<&Path>, bool)> = paths
+        let files: Vec<(Unit<File>, Option<&Path>, bool)> = layers
             .into_iter()
-            .map(|(path, user)| {
+            .map(|(path, builtin, user)| {
                 let old = cached.as_mut().and_then(Iterator::next).map(|(_, unit)| unit);
                 let (unit, kept) = match (path, old) {
                     (Some(path), old) => Unit::reuse(old, path, &mut dirty, parse),
                     // Data built into the program is as good as its key.
                     (None, Some(unit)) => (unit, true),
-                    (None, None) if user => (Unit::fixed(File::default()), false),
-                    (None, None) => (Unit::fixed(parse(Content::Text(DEFAULT.into()))), false),
+                    (None, None) => {
+                        let built = builtin.map(|text| parse(Content::Text(text.into())));
+                        (Unit::fixed(built.unwrap_or_default()), false)
+                    }
                 };
                 from_cache &= kept;
                 (unit, path, user)
@@ -483,7 +503,12 @@ impl Keymap {
         &self.problems
     }
 
-    /// What each file cost to load; the built-in preset is not a file.
+    /// The presets that come with the editor, the default first.
+    pub fn preset_names() -> impl Iterator<Item = &'static str> {
+        std::iter::once("default").chain(PRESETS.iter().map(|p| p.0))
+    }
+
+    /// What each file cost to load; the built-in presets are not files.
     pub fn costs(&self) -> &[Cost] {
         &self.costs
     }

@@ -23,6 +23,8 @@ mod config;
 mod keys;
 mod paint;
 mod paths;
+#[cfg(test)]
+mod preset_tests;
 mod report;
 mod script;
 mod session;

@@ -81,7 +81,11 @@ fn user_changes_sit_on_top() {
          [[bind]]\nkeys = \"mod+t\"\ncommand = \"a\"\nwhen = \"((\"\n[[bind]]\nkeys = 3\ncommand = \"a\"\n\
          [[bind]]\nkeys = \"f9\"\ncommand = \"a\"\nwen = \"x\"\n[other]\n",
     );
-    let sources = KeymapSources { user: Some(user), cache: Some(dir.path().join("keys.bin")), preset: None };
+    let sources = KeymapSources {
+        user: Some(user),
+        cache: Some(dir.path().join("keys.bin")),
+        ..KeymapSources::default()
+    };
     for _ in 0..2 {
         let map = Keymap::load(Platform::Linux, &sources);
         assert_eq!(command(&map, "ctrl+s", &[]), None);
@@ -119,7 +123,7 @@ fn a_preset_file_replaces_the_built_in_one() {
     let dir = TempDir::new().unwrap();
     let preset = write(dir.path(), "preset.toml", "bind = [{ keys = \"f1\", command = \"help\" }, 3]\n");
     let user = write(dir.path(), "keys.toml", "bind = 3\nnot toml");
-    let sources = KeymapSources { preset: Some(preset), user: Some(user), cache: None };
+    let sources = KeymapSources { preset: Some(preset), user: Some(user), ..KeymapSources::default() };
     let map = Keymap::load(Platform::Linux, &sources);
     assert_eq!(map.bindings().len(), 1);
     assert_eq!(command(&map, "f1", &[]), Some("help"));
@@ -139,7 +143,8 @@ fn keymap_and_theme_caches_can_be_damaged() {
         write(d, "mine.toml", "extends = \"light\"\n[colors]\n\"text.primary\" = \"#000\"\nbad = 1\n");
     age(&user, 60);
     age(&theme, 60);
-    let sources = KeymapSources { user: Some(user), cache: Some(d.join("keys.bin")), preset: None };
+    let sources =
+        KeymapSources { user: Some(user), cache: Some(d.join("keys.bin")), ..KeymapSources::default() };
     let count = Keymap::load(Platform::Linux, &sources).bindings().len();
     let good = fs::read(d.join("keys.bin")).unwrap();
     damage(&d.join("keys.bin"), || {

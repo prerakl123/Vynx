@@ -1134,3 +1134,29 @@ fn a_huge_project_never_blocks_typing() {
     println!("longest time in the interface: {worst:?}");
     assert!(worst < Duration::from_millis(33));
 }
+
+#[test]
+fn another_editors_shortcuts_can_be_chosen_and_work_at_once() {
+    let mut test = Test::project(&[], "");
+    test.act(Action::Presets).background();
+    assert_eq!(test.list()[0], "Vynx");
+    test.typed("emacs").key(Key::Return).background();
+    assert_eq!(test.app.borrow().setting("keys.preset"), "emacs");
+    let settings = fs::read_to_string(test.config("settings.toml")).unwrap();
+    assert!(settings.contains("preset = \"emacs\""), "{settings}");
+    // Control and A was "select all" and now goes to the start of the line.
+    test.typed("one").held(Key::Control, "a");
+    let mac = cfg!(target_os = "macos");
+    if !mac {
+        assert_eq!(test.selections(), [(0, 0)]);
+        test.held(Key::Control, "x").typed("3").wait(20);
+        assert_eq!(test.app.borrow().work.layout().panes().len(), 2);
+    }
+    // Back through the settings file.
+    write(&test.config("settings.toml"), "");
+    test.away(1500);
+    if !mac {
+        test.held(Key::Control, "a");
+        assert_eq!(test.selections(), [(0, 3)]);
+    }
+}
