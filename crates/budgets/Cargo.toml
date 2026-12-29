@@ -1,0 +1,9 @@
+[package]
+name = "budgets"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Checks speed limits during development"
+
+[dependencies]
+tempfile = "3"
