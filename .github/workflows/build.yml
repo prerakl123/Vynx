@@ -1,0 +1,32 @@
+name: build
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: experiments/m0
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-0 xvfb
+      # rust-toolchain.toml picks the version; this downloads it.
+      - run: rustup toolchain install
+      - run: cargo build --release --locked -p m0-combined
+      # Starts the window and runs the timed test, which closes it again.
+      - name: Start and run the timed test
+        timeout-minutes: 3
+        run: |
+          run=""
+          if [ "$RUNNER_OS" = Linux ]; then run="xvfb-run -a"; fi
+          SCRIPT=1 $run ./target/release/m0-combined combined/src/main.rs
