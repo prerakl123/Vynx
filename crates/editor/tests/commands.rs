@@ -557,3 +557,17 @@ fn an_arrangement_comes_back() {
     let (file, _, view) = test.workspace.focused();
     assert_eq!((file, view.top(), view.left()), (first, 0.0, 0.0));
 }
+
+#[test]
+fn a_far_place_is_shown_in_the_middle() {
+    let mut work = Test::new(&format!("|{}", "line\n".repeat(200))).workspace;
+    let pane = work.focus();
+    work.resize(pane, 21.0, 80.0);
+    let at = work.focused().1.text().line_range(100).unwrap().start;
+    work.select(at, at).unwrap();
+    work.center().unwrap();
+    assert_eq!(work.focused().2.top(), 90.0);
+    work.select(0, 0).unwrap();
+    work.center().unwrap();
+    assert_eq!(work.focused().2.top(), 0.0);
+}

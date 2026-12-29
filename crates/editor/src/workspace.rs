@@ -328,6 +328,14 @@ impl Workspace {
         view.scroll(file.document.text(), lines, columns)
     }
 
+    /// Scrolls until the main cursor is in the middle, as far as the text allows.
+    pub fn center(&mut self) -> Result<()> {
+        let line = self.position()?.0;
+        let view = self.focused().2;
+        let by = line as f64 - ((view.lines() - 1.0) / 2.0).floor().max(0.0) - view.top();
+        self.scroll(self.focus(), by, 0.0)
+    }
+
     /// A mouse press at a position: one click puts the cursor there, two select a
     /// word and three a line. `extend` keeps the start of the selection, and `add`
     /// keeps the other cursors.
