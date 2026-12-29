@@ -1,7 +1,7 @@
 //! Linux and macOS. One thread moves bytes both ways and sleeps in `poll`; a
 //! second waits for the program to end.
 
-use super::{CommandLine, DRAIN, ENVIRONMENT, GRACE, MAX_QUEUED, MAX_QUEUED_REPLIES, REMOVED};
+use super::{CommandLine, DRAIN, ENVIRONMENT, Grace, MAX_QUEUED, MAX_QUEUED_REPLIES, REMOVED};
 use crate::{Error, Exit, Options, Result, Size, terminal::Shared};
 use std::{
     collections::VecDeque,
@@ -278,7 +278,7 @@ impl Pty {
         set_size(self.master.as_raw_fd(), size).map_err(Error::Pty)
     }
 
-    pub(crate) fn close(self, done: mpsc::Sender<()>) {
+    pub(crate) fn close(self, grace: Arc<Grace>, done: mpsc::Sender<()>) {
         let _ = thread::Builder::new().name("terminal-close".into()).spawn(move || {
             let Pty { master, mut waker, state, pid, io, waiter } = self;
             // Ask first, while the processes are still easy to find. Once the program
@@ -298,13 +298,13 @@ impl Pty {
             // Closing our end also hangs up whatever is still attached.
             drop(master);
             if members > 0 {
-                let deadline = Instant::now() + GRACE;
-                while kill_session(pid, 0) > 0 && Instant::now() < deadline {
+                while kill_session(pid, 0) > 0 && !grace.over() {
                     thread::sleep(Duration::from_millis(10));
                 }
                 kill_session(pid, libc::SIGKILL);
             }
             let _ = waiter.join();
+            super::give_memory_back();
             let _ = done.send(());
         });
     }

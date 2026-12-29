@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum Color {
     /// The theme's foreground or background.
     #[default]
@@ -13,7 +13,7 @@ pub enum Color {
 }
 
 /// Bit set of cell styles.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Attrs(pub u16);
 
 impl Attrs {
@@ -39,7 +39,7 @@ impl Attrs {
 }
 
 /// What few cells have.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Extra {
     /// Combining characters drawn over the cell's character.
     pub combining: String,
@@ -48,7 +48,7 @@ pub struct Extra {
     pub link: Option<Arc<str>>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Cell {
     pub ch: char,
     pub fg: Color,
@@ -63,7 +63,7 @@ impl Default for Cell {
     }
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub enum CursorShape {
     #[default]
     Block,
@@ -72,7 +72,7 @@ pub enum CursorShape {
     HollowBlock,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Cursor {
     pub row: usize,
     pub col: usize,
