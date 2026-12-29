@@ -1114,6 +1114,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "editor-engine"
+version = "0.0.0"
+dependencies = [
+ "crc32fast",
+ "editor-search",
+ "editor-settings",
+ "editor-text",
+ "memchr",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
 name = "editor-search"
 version = "0.0.0"
 dependencies = [

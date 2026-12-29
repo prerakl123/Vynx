@@ -16,7 +16,7 @@ pub use find::{Count, Hit, Pattern, Query};
 pub use frecency::Frecency;
 pub use fuzzy::{Finder, Match};
 pub use project::{
-    Batch, FileMatches, LineMatch, Options, Problem, ProblemKind, Summary, list_files, search_files,
+    Batch, FileMatches, LineMatch, Options, Problem, ProblemKind, Skip, Summary, list_files, search_files,
 };
 
 use std::{

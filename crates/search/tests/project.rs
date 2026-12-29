@@ -226,3 +226,33 @@ fn links_loops_and_unreadable_folders() {
     }
     close("locked", 0o755);
 }
+
+#[test]
+fn a_skipped_file_is_not_searched_and_does_not_count() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("a.txt"), "needle\n").unwrap();
+    std::fs::write(dir.path().join("b.txt"), "needle\n").unwrap();
+    let pattern =
+        editor_search::Pattern::new(&editor_search::Query { pattern: "needle".into(), ..Default::default() });
+    for threads in [1, 4] {
+        let skip = editor_search::Skip(std::sync::Arc::new(|path: &std::path::Path| path.ends_with("a.txt")));
+        let options = Options { skip: Some(skip), limit: 1, ..options(threads) };
+        let mut found = Vec::new();
+        let summary = editor_search::search_files(
+            dir.path(),
+            pattern.as_ref().unwrap(),
+            &options,
+            &[],
+            &editor_search::Cancel::default(),
+            |batch| {
+                if let editor_search::Batch::Found(files) = batch {
+                    found.extend(files.into_iter().map(|f| f.path));
+                }
+                std::ops::ControlFlow::Continue(())
+            },
+        )
+        .unwrap();
+        assert_eq!(found, [std::path::PathBuf::from("b.txt")]);
+        assert_eq!((summary.found, summary.capped), (1, false));
+    }
+}
