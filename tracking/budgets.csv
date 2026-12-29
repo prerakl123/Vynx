@@ -18,8 +18,8 @@ S-02,Startup,Start to usable editor,150 ms,300 ms,T1,M1,not measured
 S-03,Startup,First load of one grammar,30 ms,80 ms,T0,M2,not measured
 R-01,Response,Key press to drawn text at 95th percentile,16 ms,33 ms,T0,M0,Combined prototype: 1.40 ms CPU per key; full key-to-screen delay not measured
 R-02,Response,Frame time while scrolling at 1366x768,16 ms,33 ms,T0,M0,Combined prototype: 2.96 ms CPU per step under T0 limits
-R-03,Response,Open a 100 MB text file to first view,300 ms,1000 ms,T0,M0,"Pass on cloud machine: about 54 ms, experiment only"
-M-01,Memory,UI plus engine in Lite with 5 files open,80 MB,120 MB,T0,M0,Combined prototype: 17 MB under T0 limits; far fewer features than the real target
+R-03,Response,Open a 100 MB text file to first view,300 ms,1000 ms,T0,M0,"Pass on cloud machine: about 54 ms, experiment only. M1 text layer alone (b0c429d): 41 ms for 93 MB under T0 limits, file already in cache"
+M-01,Memory,UI plus engine in Lite with 5 files open,80 MB,120 MB,T0,M0,Combined prototype: 17 MB under T0 limits; far fewer features than the real target. M1 text layer alone: 4 MB with one 93 MB file
 M-02,Memory,UI plus engine excluding language servers,180 MB,250 MB,T1,M2,not measured
 M-03,Memory,Remote agent idle excluding language servers,30 MB,60 MB,Host,M3,not measured
 N-01,Remote,Reconnect after network returns (100 ms network delay),1 s,3 s,T0,M3,Pass: 1.1 to 1.6 s
