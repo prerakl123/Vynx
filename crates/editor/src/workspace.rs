@@ -269,6 +269,21 @@ impl Workspace {
 
     // Scrolling and the mouse.
 
+    /// Line and column of the main cursor, counted from 0. In a long line the column
+    /// is in bytes.
+    pub fn position(&self) -> Result<(usize, usize)> {
+        let (_, document, view) = self.focused();
+        let (line, range) = line_of(document.text(), view.main().head)?;
+        Ok((line, column_at(document.text(), &range, view.main().head)?))
+    }
+
+    /// Moves a view sideways without limits, for text drawn wider than its columns.
+    pub fn shift(&mut self, pane: PaneId, columns: f64) {
+        if let Some((_, view)) = self.parts(pane) {
+            view.shift(columns);
+        }
+    }
+
     /// Tells a view how many lines and columns fit in it.
     pub fn resize(&mut self, pane: PaneId, lines: f64, columns: f64) {
         if let Some((_, view)) = self.parts(pane) {

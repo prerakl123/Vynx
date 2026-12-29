@@ -28,6 +28,11 @@ struct Replaced {
 }
 
 impl Shown {
+    /// Nothing, at a position.
+    pub fn empty(at: usize) -> Self {
+        Self { source: at..at, ..Self::default() }
+    }
+
     /// `range` must not contain a line ending.
     pub(crate) fn read(text: &Text, range: Range<usize>) -> Result<Self> {
         Ok(Self::new(&text.bytes(range.clone())?, range.start))

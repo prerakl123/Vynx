@@ -169,11 +169,17 @@ impl View {
         Ok(())
     }
 
+    pub(crate) fn shift(&mut self, columns: f64) {
+        self.left = (self.left + columns).max(0.0);
+    }
+
     /// Scrolls just far enough to show the main cursor.
     pub(crate) fn reveal(&mut self, text: &Text) -> Result<()> {
+        // Under the mouse, text must not move until the pointer leaves the pane.
+        let margin = if self.dragging() { 0.0 } else { MARGIN };
         let head = self.main().head;
         let (line, range) = line_of(text, head)?;
-        let margin = MARGIN.min(((self.lines - 1.0) / 2.0).max(0.0));
+        let margin = margin.min(((self.lines - 1.0) / 2.0).max(0.0));
         let above = (line as f64 - margin).max(0.0);
         let below = (line as f64 + 1.0 + margin).min(text.line_count() as f64) - self.lines;
         self.top = self.top.max(below).min(above).max(0.0);
