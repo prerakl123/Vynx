@@ -9,7 +9,7 @@ T-007,M0,Own-layer experiment with the same test,done,D-004 D-005,feature/m0-ui-
 T-008,M0,"Test input methods, screen reader, mixed scripts and scaling in both",done,D-005,Linux X11 only; scaling and a real screen reader still to test (T-034)
 T-009,M0,Protocol experiment: numbered edits over SSH at 200 ms delay,done,D-002 D-003 D-007 D-044 D-045 D-046,feature/m0-remote-typing at ded751a70c
 T-010,M0,Write comparison and decide toolkit,done,D-040,Three-way benchmark recorded in the plan; code at 308dfb0392
-T-011,M1,"Text buffer, undo and crash-safe recovery",doing,D-003 D-048 D-049 D-050,"b0c429d on feature/m1-text-buffer; tests pass on Linux and hosted Linux and Windows. Left: macOS, where GitHub had no free machine"
+T-011,M1,"Text buffer, undo and crash-safe recovery",done,D-003 D-048 D-049 D-050,"b0c429d on feature/m1-text-buffer; tests pass on hosted Linux, Windows and macOS (run at 1376e28)"
 T-012,M1,Editor view with multiple cursors and splits,todo,D-005,
 T-013,M1,"Settings schema, layers, cache and settings screen",doing,D-014 D-015 D-052 D-053 D-054,"Engine done: 415832a on feature/m1-settings; all limits L-01 to L-05 met. Left: the screen (needs T-038), live file watching, performance presets"
 T-014,M1,Benchmarks and automatic budget checks,done,D-016 D-017 D-051,"a5593ba on feature/m1-budget-checks; instruction counts checked on every push. Memory and nightly timings on fixed hardware wait for the app and T-022"
