@@ -3,7 +3,7 @@
 //! Pipes block, so reading, writing, applying output and waiting each have a thread.
 
 use super::{CommandLine, DRAIN, ENVIRONMENT, Grace, MAX_QUEUED, MAX_QUEUED_REPLIES, REMOVED};
-use crate::{Error, Exit, Options, Result, Size, terminal::Shared};
+use crate::{Error, Exit, Options, Result, Size, pace::Pace, terminal::Shared};
 use std::{
     collections::BTreeMap,
     env,
@@ -412,6 +412,7 @@ fn coord(size: Size) -> COORD {
 
 /// Applies output to the screen, waking by itself only for a held-back update.
 fn apply(received: &mpsc::Receiver<Vec<u8>>, shared: &Shared, writer: &std::sync::Weak<Writer>) {
+    let mut pace = Pace::default();
     loop {
         let deadline = shared.screen.lock().sync_deadline();
         let chunk = match deadline {
@@ -420,7 +421,14 @@ fn apply(received: &mpsc::Receiver<Vec<u8>>, shared: &Shared, writer: &std::sync
         };
         let ended = matches!(chunk, Err(mpsc::RecvTimeoutError::Disconnected));
         let replies = match chunk {
-            Ok(bytes) if !shared.closed.load(Ordering::Acquire) => shared.output(&bytes),
+            Ok(bytes) if !shared.closed.load(Ordering::Acquire) => {
+                let start = Instant::now();
+                let replies = shared.output(&bytes);
+                let now = Instant::now();
+                // Writing has a thread of its own, which goes on.
+                thread::sleep(pace.pause(bytes.len(), now - start, now));
+                replies
+            }
             Ok(_) => Vec::new(),
             Err(_) if deadline.is_some() => shared.flush_sync(),
             Err(_) => Vec::new(),

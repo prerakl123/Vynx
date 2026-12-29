@@ -32,9 +32,11 @@ enum Phase {
     /// The program is stopped.
     TermStop,
     TermAfter,
+    /// Its tab is closed; what it had kept in memory should be free again.
+    TermClosed,
 }
 
-const PHASES: [Phase; 12] = [
+const PHASES: [Phase; 13] = [
     Phase::Settle,
     Phase::Still,
     Phase::Blink,
@@ -47,6 +49,7 @@ const PHASES: [Phase; 12] = [
     Phase::TermFlood,
     Phase::TermStop,
     Phase::TermAfter,
+    Phase::TermClosed,
 ];
 
 impl Phase {
@@ -55,7 +58,7 @@ impl Phase {
         let ms = Duration::from_millis;
         match self {
             Phase::Settle => (1, ms(1500)),
-            Phase::TermStart | Phase::TermStop => (1, ms(1000)),
+            Phase::TermStart | Phase::TermStop | Phase::TermClosed => (1, ms(1000)),
             Phase::Still | Phase::Blink | Phase::TermStill | Phase::TermAfter => (1, ms(5000)),
             Phase::Type | Phase::SplitType | Phase::TermFlood => (200, ms(25)),
             Phase::Scroll | Phase::SplitScroll => (300, ms(16)),
@@ -95,7 +98,7 @@ impl Meter {
 
     fn report(&self, phase: Phase, mut ours: Vec<Duration>) {
         let (steps, planned) = phase.plan();
-        let (cpu, wall) = (cpu_ms() - self.cpu, self.wall.elapsed().as_secs_f64() * 1e3);
+        let (cpu, wall) = ((cpu_ms() - self.cpu).max(0.0), self.wall.elapsed().as_secs_f64() * 1e3);
         ours.sort();
         let at = |part: usize| {
             ours.get(ours.len().saturating_sub(1) * part / 100).map_or(0.0, |d| d.as_secs_f64() * 1e3)
@@ -115,7 +118,7 @@ impl Meter {
     }
 }
 
-/// CPU time of all threads. 0 where the system does not say.
+/// CPU time of all threads that still run. 0 where the system does not say.
 fn cpu_ms() -> f64 {
     let tasks = std::fs::read_dir("/proc/self/task").into_iter().flatten().flatten();
     let time = |t: std::fs::DirEntry| -> Option<u64> {
@@ -179,6 +182,7 @@ pub fn start(app: &Shared, began: Instant) -> Rc<Timer> {
             }
             Phase::TermFlood => app.terminal_type(FLOOD),
             Phase::TermStop => app.terminal_interrupt(),
+            Phase::TermClosed => app.act(Action::CloseTerminal),
             _ => app.refresh(Travel::Jump),
         }
         timer.set_interval(next.plan().1);
