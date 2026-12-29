@@ -2,7 +2,7 @@ id,group,what,target,hard_limit,tier,enforced_from,latest_result
 L-01,Config,All settings layers from cache,5 ms,10 ms,T0,M1,"0.27 ms on 5900HX laptop, 1376e28; not a T0 machine"
 L-02,Config,All settings layers with cache rebuild,30 ms,60 ms,T0,M1,"0.85 ms on 5900HX laptop, 1376e28; not a T0 machine"
 L-03,Config,Apply one changed setting live,16 ms,50 ms,T0,M1,"4.9 ms including the disk write but no redraw, on 5900HX laptop, 1376e28; not a T0 machine; five times that is over target, within limit"
-L-04,Config,Keymap,3 ms,8 ms,T0,M1,"0.25 ms on 5900HX laptop with shortcuts for every command, 53b59c5; not a T0 machine"
+L-04,Config,Keymap,3 ms,8 ms,T0,M1,"0.32 ms with a preset, on 5900HX laptop; not a T0 machine"
 L-05,Config,Theme load or switch,10 ms,16 ms,T0,M1,"0.13 ms without redraw, on 5900HX laptop, 1376e28; not a T0 machine"
 L-06,Config,File-type mappings for all languages,2 ms,5 ms,T0,M2,not measured
 L-07,Config,Mode file,2 ms,5 ms,T0,M2,not measured
@@ -32,7 +32,7 @@ A-02,Motion,Key press during an animation: jump to latest state,1 frame,1 frame,
 A-03,Motion,CPU use of soft blink,1 %,3 %,T0,M1,"M1 window: 0.5 to 1.3 % on a rationed modern core; real T0 not measured"
 A-04,Motion,CPU use when idle with cursor solid,0.1 %,0.5 %,T0,M1,"M1 window: 0.11 to 0.20 % on a rationed modern core; over target, within limit; real T0 not measured"
 R-04,Response,Key press to drawn text on a 120 Hz display (95th percentile),8 ms,12 ms,T2,M1,not measured
-R-05,Response,Command palette results after each key with 100000 files,8 ms,16 ms,T1,M1,"7.7 ms for the worst key with 2 threads, without drawing, on 5900HX laptop; just inside the target"
+R-05,Response,Command palette results after each key with 100000 files,8 ms,16 ms,T1,M1,"4.7 ms for the worst key with 2 threads, without drawing, on 5900HX laptop (was 7.7 ms)"
 G-01,AI,Extra typing delay while an agent is working,0 ms,2 ms,T1,M3,not measured
 G-02,AI,Memory of agent panel and MCP server excluding agents and models,15 MB,30 MB,T1,M3,not measured
 I-01,Install,First launch after download to usable editor,10 s,30 s,T1,M2,not measured
@@ -40,5 +40,5 @@ I-02,Install,Files left after a full uninstall with settings removed,0,0,All,M2,
 I-03,Install,Detect other editors and preview import,300 ms,1000 ms,T1,M2,not measured
 C-01,Comparison,Idle memory against VS Code with the same project,10 %,25 %,T1,M2,not measured on a real build
 Z-02,Size,Installed size of Lite,60 MB,100 MB,All,M2,not measured
-L-15,Config,Display language pack,5 ms,10 ms,T0,M1,not measured
+L-15,Config,Display language pack,5 ms,10 ms,T0,M1,"0.36 ms for 600 texts from cache, on 5900HX laptop; not a T0 machine"
 Z-03,Size,Display language pack excluding fonts and dictionaries,0.5 MB,1 MB,All,M4,not measured

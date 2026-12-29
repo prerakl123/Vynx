@@ -13,7 +13,7 @@ T-011,M1,"Text buffer, undo and crash-safe recovery",done,D-003 D-048 D-049 D-05
 T-012,M1,Editor view with multiple cursors and splits,done,D-005 D-057 D-058 D-059,"aa891a3 and 65af795; hosted Linux and Windows pass, macOS passed except a terminal test since fixed. Hand testing by the owner is part of T-034"
 T-013,M1,"Settings schema, layers, cache and settings screen",doing,D-014 D-015 D-052 D-053 D-054 D-066 D-067,"Engine 415832a, connected to the window in 86bcafd with live changes; all limits met. Left: the settings screen (needs T-038)"
 T-014,M1,Benchmarks and automatic budget checks,done,D-016 D-017 D-051,"a5593ba on feature/m1-budget-checks; instruction counts checked on every push. Memory and nightly timings on fixed hardware wait for the app and T-022"
-T-015,M1,"Keymaps, themes, search, terminal and startup report",doing,D-016 D-055 D-056 D-060 D-061 D-062 D-065,"All connected to the window on feature/m1-connect (86bcafd) except the terminal panel. Left: terminal panel and other keymap presets, both in progress"
+T-015,M1,"Keymaps, themes, search, terminal and startup report",doing,D-016 D-055 D-056 D-060 D-061 D-062 D-065 D-068,"All on feature/m1-connect except the terminal panel, which is in progress. Presets need checking by people who use those editors"
 T-016,M2,"Component format, manager, signing and offline install",todo,D-010 D-011,
 T-017,M2,LSP client with memory ceilings and restart,todo,D-010,
 T-018,M2,"Python parts: mapping, grammar, indexer, ty and Ruff",todo,D-013 D-022,
@@ -24,7 +24,7 @@ T-022,M4,Validate T0 on a real low-end machine,todo,D-017 D-018,Needs hardware
 T-023,M5,"Accessibility review, stable interfaces, signed updates and docs",todo,,
 T-024,M0,Test Slint panels around our own text surface in one window,done,D-040,feature/m0-ui-toolkit at 60318c0ace
 T-025,M0,Measure PyCharm and Zed with the same project,doing,D-034,PyCharm sizes done; memory with a project needs the owner to accept its licence. Zed needs a GPU driver
-T-026,M1,"Cursor motion, soft blink, scrolling and motion settings",doing,D-025 D-026,"Soft blink, glide, smooth scrolling and the off switch: aa891a3. Left: other cursor shapes, stretch, and following the system reduced-motion setting"
+T-026,M1,"Cursor motion, soft blink, scrolling and motion settings",done,D-025 D-026 D-069,"aa891a3, 86bcafd and a3ef2d3 on feature/m1-connect; reduced motion only read for real on Linux"
 T-027,M1,Engine command line with JSON output for scripts and agents,done,D-028 D-063 D-064,"e3b4feb on feature/m1-command-line; tested on Linux, hosted Windows and macOS tests still to run. Its serve mode is not the final remote protocol (D-002). Default folders and showing or restoring journals come later"
 T-028,M2,Import assistant: VS Code family and JetBrains first,todo,D-031,I-03
 T-029,M2,Installers and uninstallers with clean-machine tests on three systems,todo,D-032 D-033,I-01 and I-02
@@ -33,7 +33,7 @@ T-031,M3,MCP server exposing IDE features,todo,D-028,
 T-032,M4,Inline completion and local model setup,todo,D-030,
 T-033,M4,"Remaining importers: Vim, Sublime Text, Zed, Visual Studio, Eclipse",todo,D-031,
 T-034,M1,"Test combined approach on Windows, macOS, Wayland, high-density screens and with a real screen reader",todo,D-040,"Partly: Windows and macOS build and start on hosted machines (3589fba); typing smooth on Ubuntu 26.04 GNOME Wayland (owner, 2026-12-29). Still to test: look and feel on Windows and macOS, input methods, scaling and sharpness, screen reader"
-T-035,M1,"Translation keys for all text, with a fake-language check",todo,D-042,L-15
+T-035,M1,"Translation keys for all text, with a fake-language check",done,D-042,"af82656 and 5c0509c on feature/m1-connect. Key names and messages of the system and the TOML reader stay English"
 T-036,M1,Panel description format for components,todo,D-041,
 T-037,M4,First display language packs and mirrored layout,todo,D-042,Z-03
 T-038,M0,Owner creates the design prototype from docs/DESIGN_PROMPT.md,todo,D-040 D-041,Handoff files listed in Prompt 7
