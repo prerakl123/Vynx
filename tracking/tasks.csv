@@ -2,7 +2,7 @@ id,milestone,task,status,decisions,notes
 T-001,M0,"Confirm focus, working name and licence",todo,D-019 D-020 D-037,Owner decision
 T-002,M0,Create GitHub repository and push this project,done,D-038 D-039,github.com/prerakl123/Vynx
 T-003,M0,"Check domains, GitHub names and trademark registers",todo,D-037,Not reachable from the cloud session
-T-004,M0,"Pin Rust toolchain and set up builds for Linux, Windows and macOS",todo,D-001,
+T-004,M0,"Pin Rust toolchain and set up builds for Linux, Windows and macOS",done,D-001 D-047,"3589fba on feature/ci-builds; all three build, open the window and run the timed test"
 T-005,M0,Create T0 imitation: memory and CPU limited container,done,D-018,Resource-limited runs work; does not reproduce an old processor
 T-006,M0,"Slint experiment: open, scroll and edit 100 MB file on CPU",done,D-004 D-005,feature/m0-ui-toolkit at 60318c0ace
 T-007,M0,Own-layer experiment with the same test,done,D-004 D-005,feature/m0-ui-toolkit at 60318c0ace
@@ -32,7 +32,7 @@ T-030,M3,"Agent panel (ACP) with review, checkpoints and permissions",todo,D-028
 T-031,M3,MCP server exposing IDE features,todo,D-028,
 T-032,M4,Inline completion and local model setup,todo,D-030,
 T-033,M4,"Remaining importers: Vim, Sublime Text, Zed, Visual Studio, Eclipse",todo,D-031,
-T-034,M1,"Test combined approach on Windows, macOS, Wayland, high-density screens and with a real screen reader",todo,D-040,Hosted build machines for Windows and macOS
+T-034,M1,"Test combined approach on Windows, macOS, Wayland, high-density screens and with a real screen reader",todo,D-040,"Partly: Windows and macOS build and start on hosted machines (3589fba); typing smooth on Ubuntu 26.04 GNOME Wayland (owner, 2026-12-29). Still to test: look and feel on Windows and macOS, input methods, scaling and sharpness, screen reader"
 T-035,M1,"Translation keys for all text, with a fake-language check",todo,D-042,L-15
 T-036,M1,Panel description format for components,todo,D-041,
 T-037,M4,First display language packs and mirrored layout,todo,D-042,Z-03

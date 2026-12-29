@@ -172,7 +172,9 @@ GTK, FLTK and others were not benchmarked.
 
 **Slint's free licence** asks for a visible Slint credit in the About screen or on the download page, and forbids exposing Slint's own interface to others. So components describe their panels through our own small format, never Slint directly (D-041). That also keeps us free to replace Slint later.
 
-Not tested yet: Windows, macOS, Wayland, high-density screens and mouse selection.
+Later (2026-12-29): the recommended prototype builds, opens and runs its timed test on hosted Windows, macOS and Linux machines, and typing on Ubuntu 26.04 GNOME Wayland was smooth. On that desktop empty input-method updates arrived on keypresses; the editor should ignore unchanged ones.
+
+Not tested yet: look and feel on Windows and macOS, input methods outside Linux X11, high-density screens and mouse selection.
 
 **Consequences of having no webview.** Markdown preview must be drawn natively. Notebook outputs that are HTML or JavaScript (Plotly, widgets) cannot display inside the IDE; they will show a static image where one exists, or open in the browser. This is the biggest visible cost of the no-webview rule.
 
@@ -461,7 +463,7 @@ Each milestone ends on evidence, not a date. Calendar estimates need your weekly
 
 | Milestone | Delivers | Done when |
 |---|---|---|
-| **M0 Prove it** | Two UI toolkit experiments and a protocol experiment | The chosen toolkit passes under T0 limits with input methods and screen-reader access (*done, D-040 accepted*). The protocol experiment passes (*done*). **All experiments are done**; builds for all three systems, the design prototype and the owner decisions in section 19 remain |
+| **M0 Prove it** | Two UI toolkit experiments and a protocol experiment | The chosen toolkit passes under T0 limits with input methods and screen-reader access (*done, D-040 accepted*). The protocol experiment passes (*done*). **All experiments are done**; builds for all three systems work (*done*); the design prototype and the owner decisions in section 19 remain |
 | **M1 Editor** | Core editor, cursor and motion, command-line engine, settings, keymaps, themes, search, terminal, budget checks | We can edit this project in it all day without losing data |
 | **M2 Components** | Component manager, language parts, modes, onboarding, LSP, import from VS Code and JetBrains, install and removal on three systems | A new user goes from download to a working Python setup without reading documentation |
 | **M3 Remote and agents (Alpha)** | SSH agent, reconnection, remote terminals and languages; agent panel and MCP server | A full working day on a remote host, including dropped connections; an AI agent completes and tests a change there, reviewed in the IDE |
