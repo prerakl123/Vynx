@@ -1,0 +1,11 @@
+[package]
+name = "editor-text"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Text buffer, undo, saving and crash recovery"
+
+[dependencies]
+crc32fast = "1"
+memchr = "2"
+tempfile = "3"
