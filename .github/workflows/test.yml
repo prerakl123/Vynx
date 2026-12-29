@@ -38,7 +38,7 @@ jobs:
       - run: rustup component add clippy rustfmt
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked -- -D warnings
-      - run: cargo test --locked
+      - run: cargo test --locked --no-fail-fast
       # Fails on instruction counts only; times on shared machines are too noisy.
       # The limits live on the planning branch, so they are fetched, not copied.
       - name: Check budgets

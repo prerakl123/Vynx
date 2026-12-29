@@ -69,6 +69,12 @@ impl Shown {
         self.replaced.push(Replaced { shown: start..self.text.len(), source });
     }
 
+    /// Byte offsets in `text` where a letter starts, together with its marks. A mark
+    /// drawn without its letter gets a placeholder, which takes up extra room.
+    pub fn letters(&self) -> impl Iterator<Item = usize> {
+        self.text.grapheme_indices(true).map(|(at, _)| at)
+    }
+
     /// Document position of a byte offset in `text`.
     pub fn to_source(&self, offset: usize) -> usize {
         let n = self.replaced.partition_point(|r| r.shown.start <= offset);
