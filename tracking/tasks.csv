@@ -13,7 +13,7 @@ T-011,M1,"Text buffer, undo and crash-safe recovery",done,D-003 D-048 D-049 D-05
 T-012,M1,Editor view with multiple cursors and splits,done,D-005 D-057 D-058 D-059,"aa891a3 and 65af795; hosted Linux and Windows pass, macOS passed except a terminal test since fixed. Hand testing by the owner is part of T-034"
 T-013,M1,"Settings schema, layers, cache and settings screen",doing,D-014 D-015 D-052 D-053 D-054 D-066 D-067,"Engine 415832a, connected to the window in 86bcafd with live changes; all limits met. Left: the settings screen (needs T-038)"
 T-014,M1,Benchmarks and automatic budget checks,done,D-016 D-017 D-051,"a5593ba on feature/m1-budget-checks; instruction counts checked on every push. Memory and nightly timings on fixed hardware wait for the app and T-022"
-T-015,M1,"Keymaps, themes, search, terminal and startup report",doing,D-016 D-055 D-056 D-060 D-061 D-062 D-065 D-068,"All on feature/m1-connect except the terminal panel, which is in progress. Presets need checking by people who use those editors"
+T-015,M1,"Keymaps, themes, search, terminal and startup report",done,D-016 D-055 D-056 D-060 D-061 D-062 D-065 D-068 D-070 D-071,"All in the window on feature/m1-connect. Presets need checking by people who use those editors; Windows and macOS terminals need hand testing (T-034)"
 T-016,M2,"Component format, manager, signing and offline install",todo,D-010 D-011,
 T-017,M2,LSP client with memory ceilings and restart,todo,D-010,
 T-018,M2,"Python parts: mapping, grammar, indexer, ty and Ruff",todo,D-013 D-022,
