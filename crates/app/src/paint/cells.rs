@@ -101,13 +101,17 @@ impl Painter {
 
     pub(super) fn measure_grid(&mut self) {
         let size = (self.grid.wanted * self.scale).max(1.0);
+        // Letters are rarely a whole number of pixels wide, but cells are. A slightly other
+        // size makes them the same, so that no letter reaches into the next cell.
+        let natural = width(&self.shape_cell("0", size, false, false)).max(1.0);
+        self.grid.cell = natural.round() as u32;
+        let size = size * self.grid.cell as f32 / natural;
         self.grid.size = size;
         let digit = self.shape_cell("0", size, false, false);
         let line = digit.lines.first().and_then(|l| l.layout_opt()).and_then(|l| l.first());
         // The font's own height, so that its line drawings reach the next row.
         let (up, down) = line.map_or((size, size * 0.25), |l| (l.max_ascent, l.max_descent));
         let height = (up + down).ceil().max(1.0);
-        self.grid.cell = width(&digit).round().max(1.0) as u32;
         self.grid.line = height as u32;
         self.grid.baseline = (up + (height - up - down) / 2.0).round() as i32;
         self.grid.version += 1;
@@ -422,6 +426,21 @@ mod tests {
                 assert!(!inked.contains(&n), "{n} in {inked:?} at {scale}");
             }
             assert_eq!(plain.data.len(), (plain.width * painter.grid.line * 3) as usize);
+        }
+    }
+
+    #[test]
+    fn letters_are_as_wide_as_their_cells() {
+        let mut painter = painter();
+        for size in [9.0, 11.0, 14.0, 17.0] {
+            painter.set_grid_size(size);
+            for scale in [1.0, 1.25, 1.5, 1.75, 2.0] {
+                painter.set_scale(scale);
+                let (used, cell) = (painter.grid.size, painter.grid.cell as f32);
+                let letter = width(&painter.shape_cell("m", used, false, false));
+                assert!((letter - cell).abs() < 0.05, "{letter} in {cell} at {size} times {scale}");
+                assert!((used / (size * scale) - 1.0).abs() < 0.1, "{used} for {size} times {scale}");
+            }
         }
     }
 
