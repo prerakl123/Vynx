@@ -51,6 +51,9 @@ impl Platform for Memory {
     }
 }
 
+/// Slint calls the Command key of a Mac `Control`, and its Control key `Meta`.
+const REAL_CONTROL: Key = if cfg!(target_os = "macos") { Key::Meta } else { Key::Control };
+
 struct Test {
     app: Shared,
     ui: Shell,
@@ -416,7 +419,7 @@ fn splits_show_the_same_file() {
     let mut test = Test::new(&[CODE, "other"]);
     test.held(Key::Control, "\\");
     test.app.borrow_mut().act(Action::Split(Axis::Down));
-    test.held(Key::Control, Key::Tab);
+    test.held(REAL_CONTROL, Key::Tab);
     assert_eq!(test.text(), "other");
     test.key(Key::F6);
     test.typed("// top");
@@ -707,7 +710,7 @@ fn settings_files_can_be_made_from_the_list() {
     assert_eq!(test.list(), ["User settings", "Settings of this machine", "Project settings", "Shortcuts"]);
     test.shot("files-of-settings");
     test.typed("short").key(Key::Return).background();
-    test.typed("bind = [{ keys = \"ctrl+e\", command = \"file.new\" }]").held(Key::Control, "s").background();
+    test.typed("bind = [{ keys = \"mod+e\", command = \"file.new\" }]").held(Key::Control, "s").background();
     assert!(test.config("keys.toml").exists(), "{}", test.status());
     let files = test.app.borrow().work.files().count();
     test.held(Key::Control, "e");
@@ -834,7 +837,8 @@ fn sequences_show_what_can_follow() {
     assert_eq!(slint::Model::row_count(&test.ui.get_next_keys()), 3);
     test.shot("next-keys");
     test.key("x");
-    assert_eq!((test.text().as_str(), test.status().as_str()), ("", "Ctrl+K X is not a shortcut"));
+    let main = if cfg!(target_os = "macos") { "⌘" } else { "Ctrl+" };
+    assert_eq!((test.text(), test.status()), (String::new(), format!("{main}K X is not a shortcut")));
     assert_eq!(slint::Model::row_count(&test.ui.get_next_keys()), 0);
     test.key("x");
     assert_eq!(test.text(), "x");
@@ -1028,7 +1032,7 @@ fn the_workspace_comes_back() {
     }
     test.act(Action::Split(Axis::Down));
     test.held(Key::Control, "g").typed("200").key(Key::Return).held(Key::Shift, Key::End);
-    test.act(Action::Split(Axis::Right)).held(Key::Control, Key::Tab).held(Key::Control, Key::Tab);
+    test.act(Action::Split(Axis::Right)).held(REAL_CONTROL, Key::Tab).held(REAL_CONTROL, Key::Tab);
     test.wait(300).act(Action::NextPane(-1));
     let (selections, top) = (test.selections(), test.app.borrow().work.focused().2.top());
     let arrangement = |test: &Test| {
