@@ -239,7 +239,6 @@ impl App {
         labels.set_editor(text(Key::EditorLabel).into());
         labels.set_about(text(Key::About).into());
         labels.set_about_text(strings::about().into());
-        labels.set_slint_credit(text(Key::SlintCredit).into());
         labels.set_path_hint(text(Key::PathHint).into());
         labels.set_unsaved(text(Key::Unsaved).into());
         labels.set_close_symbol(text(Key::CloseSymbol).into());

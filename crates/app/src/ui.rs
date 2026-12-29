@@ -6,7 +6,7 @@
 
 slint::slint! {
     #[edition = "1.19"]
-    import { Button, LineEdit, Palette } from "std-widgets.slint";
+    import { AboutSlint, Button, LineEdit, Palette } from "std-widgets.slint";
 
     export global Colors {
         in property <color> background;
@@ -23,7 +23,6 @@ slint::slint! {
         in property <string> editor;
         in property <string> about;
         in property <string> about-text;
-        in property <string> slint-credit;
         in property <string> path-hint;
         in property <string> unsaved;
         in property <string> close-symbol;
@@ -347,7 +346,7 @@ slint::slint! {
                 }
                 if root.about-visible: Rectangle {
                     width: 340px;
-                    height: 110px;
+                    height: 180px;
                     background: Colors.panel;
                     border-width: 1px;
                     border-color: Colors.panel-text;
@@ -362,7 +361,8 @@ slint::slint! {
                             color: Colors.panel-text-active;
                             horizontal-alignment: center;
                         }
-                        PanelText { text: Labels.slint-credit; horizontal-alignment: center; }
+                        // Slint's free licence asks for this widget in particular.
+                        AboutSlint {}
                     }
                 }
             }
