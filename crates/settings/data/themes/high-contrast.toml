@@ -1,0 +1,40 @@
+appearance = "dark"
+
+[colors.surface]
+primary = "#000000"
+secondary = "#000000"
+raised = "#0e0e0e"
+selection = "#16306b"
+line_highlight = "#161616"
+
+[colors.text]
+primary = "#ffffff"
+secondary = "#eeeeee"
+muted = "#d0d0d0"
+accent = "#8ecbff"
+
+[colors.border]
+default = "#9a9a9a"
+focus = "#ffd400"
+
+[colors.cursor]
+primary = "#ffd400"
+
+[colors.status]
+error = "#ffa0a0"
+warning = "#ffd45c"
+info = "#8ecbff"
+success = "#8cf08c"
+
+[colors.syntax]
+keyword = "#e0b8ff"
+string = "#a6f4a0"
+number = "#ffc48a"
+comment = "#cbd5e6"
+function = "#a3d2ff"
+type = "#7ff0ea"
+variable = "#ffffff"
+constant = "#ffb4ab"
+operator = "#eeeeee"
+punctuation = "#eeeeee"
+attribute = "#ffe08a"
