@@ -59,6 +59,11 @@ pub(super) fn set_labels(ui: &Shell) {
         set_close_label: DoCloseSearch,
         set_replace_one: ReplaceOne,
         set_replace_all: ReplaceAll,
+        set_terminal: TerminalLabel,
+        set_terminal_new: TerminalNew,
+        set_terminal_new_label: DoNewTerminal,
+        set_terminal_hide_label: DoHideTerminal,
+        set_terminal_bell: TerminalBell,
     }
     labels.set_about_text(strings::about().into());
 }
@@ -84,6 +89,7 @@ impl App {
     /// The first time, everything is new.
     pub(super) fn settle_in(&mut self, ui: &Shell) {
         set_colors(ui, &self.applied.theme);
+        self.size_terminal();
         self.work.set_tabs(self.applied.prefs.tab, self.applied.prefs.spaces);
         self.tell_problems();
         self.ask_for_trust();
@@ -110,6 +116,7 @@ impl App {
 
     /// Takes over font and size. Lines are laid out again only if something changed.
     pub(super) fn restyle(&mut self) {
+        self.size_terminal();
         let before = self.painter.font_missing();
         self.painter.set_style(style(&self.applied.prefs, self.zoom));
         if self.painter.font_missing() && !before {
@@ -124,6 +131,7 @@ impl App {
                 set_colors(&ui, &theme);
             }
             self.painter.theme = theme;
+            self.recolor_terminals();
         }
     }
 

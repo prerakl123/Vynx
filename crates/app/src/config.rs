@@ -57,6 +57,12 @@ pub struct Prefs {
     pub motion: bool,
     pub autosave: Autosave,
     pub trailing_newline: bool,
+    /// Empty for the usual one of the system.
+    pub shell: String,
+    pub history: usize,
+    /// 0 for the size of the editor text.
+    pub terminal_size: f32,
+    pub clipboard_write: bool,
 }
 
 impl Prefs {
@@ -93,6 +99,10 @@ impl Prefs {
                 _ => Autosave::Off,
             },
             trailing_newline: yes("files.trailing_newline"),
+            shell: text("terminal.shell").into(),
+            history: number("terminal.history_lines") as usize,
+            terminal_size: number("terminal.font_size"),
+            clipboard_write: get("terminal.clipboard_write").and_then(Value::as_bool).unwrap_or(false),
         }
     }
 }

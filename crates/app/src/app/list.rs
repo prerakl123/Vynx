@@ -296,7 +296,7 @@ impl App {
         }
         if let Some(ui) = self.ui.upgrade() {
             ui.set_list_visible(false);
-            ui.invoke_focus_editor();
+            self.focus_home();
         }
         drop(list);
         self.lines.list.show(Vec::new());

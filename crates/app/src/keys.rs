@@ -6,6 +6,7 @@
 //! Cyrillic or Greek keyboard, the place of the key decides, read as on a US keyboard.
 
 use editor_settings::{Binding, Chord, Key, Keymap, Platform};
+use editor_terminal as terminal;
 use slint::{
     language::KeyboardModifiers,
     platform::Key as Sent,
@@ -115,6 +116,64 @@ pub fn typed<'a>(text: &'a str, m: &KeyboardModifiers) -> Option<&'a str> {
     (!text.contains(special)).then_some(text)
 }
 
+/// A key press for a program in the terminal.
+#[derive(Clone, PartialEq, Debug)]
+pub enum Press {
+    Key(terminal::Key, terminal::Mods),
+    /// More than one character at once, as some keyboards and input methods send it.
+    Text(String),
+}
+
+/// What the terminal gets for a key press, or `None` for keys that mean nothing there.
+/// `place` is from [`us_key`].
+pub fn to_terminal(text: &str, m: &KeyboardModifiers, place: Option<char>) -> Option<Press> {
+    use terminal::Key as To;
+    let mac = Platform::current() == Platform::Mac;
+    let (control, meta) = if mac { (m.meta, m.control) } else { (m.control, m.meta) };
+    // Those belong to the system or to the window.
+    if meta {
+        return None;
+    }
+    let mut mods = terminal::Mods { shift: m.shift, alt: m.alt, ctrl: control };
+    let Some(c) = single(text) else {
+        return (!text.is_empty() && !text.contains(special)).then(|| Press::Text(text.into()));
+    };
+    if special(c) {
+        const KEYS: [(Sent, To); 15] = [
+            (Sent::Return, To::Enter),
+            (Sent::Escape, To::Escape),
+            (Sent::Tab, To::Tab),
+            (Sent::Backtab, To::Tab),
+            (Sent::Backspace, To::Backspace),
+            (Sent::Delete, To::Delete),
+            (Sent::Insert, To::Insert),
+            (Sent::Home, To::Home),
+            (Sent::End, To::End),
+            (Sent::PageUp, To::PageUp),
+            (Sent::PageDown, To::PageDown),
+            (Sent::UpArrow, To::Up),
+            (Sent::DownArrow, To::Down),
+            (Sent::LeftArrow, To::Left),
+            (Sent::RightArrow, To::Right),
+        ];
+        mods.shift |= c == char::from(Sent::Backtab);
+        let function = (c as u32).wrapping_sub(char::from(Sent::F1) as u32);
+        let key = match function {
+            0..20 => Some(To::F(function as u8 + 1)),
+            _ => KEYS.iter().find(|(k, _)| char::from(*k) == c).map(|k| k.1),
+        };
+        return key.map(|key| Press::Key(key, mods));
+    }
+    // AltGr on Windows and Option on a Mac choose the character and are not sent.
+    if cfg!(windows) && alt_gr(c, m) {
+        (mods.ctrl, mods.alt) = (false, false);
+    }
+    mods.alt &= !mac;
+    // Ctrl and C on a Russian keyboard still interrupt.
+    let c = if (mods.ctrl || mods.alt) && !c.is_ascii() { place.unwrap_or(c) } else { c };
+    Some(Press::Key(To::Char(c), mods))
+}
+
 /// Whether the key only changes others, such as Shift.
 pub fn is_modifier(text: &str) -> bool {
     single(text).is_some_and(|c| special(c) && named(c).is_none())
@@ -134,7 +193,7 @@ pub fn system(name: &str) -> Option<bool> {
 /// The shortcut to show for a command, or an empty text.
 pub fn shown(map: &Keymap, command: &str) -> String {
     // One that works in the editor is more useful than one that needs an open panel.
-    let places = ["editor", "find", "replace", "list", "results", "question"];
+    let places = ["editor", "find", "replace", "list", "results", "question", "terminal"];
     let found = places.iter().find_map(|place| {
         let is = |n: &str| system(n).unwrap_or(n == *place || (n == "search" && *place != "editor"));
         let works = |b: &&Binding| b.command == command && b.when.holds(is);
@@ -266,6 +325,28 @@ mod tests {
         assert_eq!(typed("ą", &held("ca")), Some("ą"), "AltGr on Windows");
         assert_eq!(typed("∂", &held("a")), Some("∂"), "Option on a Mac");
         assert!(is_modifier(&key(Sent::Control)) && !is_modifier("a") && !is_modifier("\n"));
+    }
+
+    #[test]
+    fn keys_reach_the_terminal() {
+        use terminal::{Key as To, Mods};
+        let real_control = if MAC { "m" } else { "c" };
+        let key = |k: Sent, m: &str| to_terminal(&char::from(k).to_string(), &held(m), None);
+        let press = |key, mods| Some(Press::Key(key, mods));
+        assert_eq!(key(Sent::Return, ""), press(To::Enter, Mods::NONE));
+        assert_eq!(key(Sent::Backtab, ""), press(To::Tab, Mods::SHIFT));
+        assert_eq!(key(Sent::F5, real_control), press(To::F(5), Mods::CTRL));
+        assert_eq!(key(Sent::Control, "c"), None);
+        assert_eq!(key(Sent::Shift, "s"), None);
+        let to = |text, m: &str, place| to_terminal(text, &held(m), place);
+        assert_eq!(to("é", "", Some('2')), press(To::Char('é'), Mods::NONE));
+        assert_eq!(to("c", real_control, None), press(To::Char('c'), Mods::CTRL));
+        assert_eq!(to("с", real_control, Some('c')), press(To::Char('c'), Mods::CTRL), "Russian");
+        assert_eq!(to("ab", "", None), Some(Press::Text("ab".into())));
+        assert_eq!(to("q", if MAC { "c" } else { "m" }, None), None, "left to the system");
+        if !MAC {
+            assert_eq!(to("x", "a", None), press(To::Char('x'), Mods::ALT));
+        }
     }
 
     #[test]

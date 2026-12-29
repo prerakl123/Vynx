@@ -51,6 +51,7 @@ impl App {
 
     pub(super) fn choose_tab(&mut self, n: usize) {
         if let Some(file) = self.tab(n) {
+            self.go_home(false);
             self.work.show(file);
             self.last_input = self.now();
             self.refresh(Travel::Jump);
@@ -95,6 +96,7 @@ impl App {
 
     /// Shows a file, reading it on another thread if it is not open yet.
     pub(super) fn open_path(&mut self, path: PathBuf, at: Option<Spot>) {
+        self.go_home(false);
         let path = std::path::absolute(&path).unwrap_or(path);
         let open = self.work.files().find(|(id, d)| {
             d.path() == Some(&path) || self.planned.get(id).is_some_and(|planned| *planned == path)
@@ -296,6 +298,10 @@ impl App {
                 Message::Used(used) => self.used = Some(used),
                 Message::Looked(looked) => self.looked(looked),
                 Message::Found(found) => self.found(found),
+                Message::Started(started) => {
+                    travel = Travel::Jump;
+                    self.started(started);
+                }
             }
         }
         self.refresh(travel);
@@ -315,12 +321,14 @@ impl App {
     /// Waits for running saves, so that closing the window cannot cut one off. Unsaved
     /// changes stay in the recovery folder for the next start.
     pub fn finish(&mut self) {
+        self.end_terminals();
         self.files.stop();
         self.search.stop();
         self.results.stop();
         self.settle();
         self.keep_session();
         self.settle();
+        self.wait_for_terminals();
     }
 
     // Questions.
@@ -376,7 +384,7 @@ impl App {
         let (Some(ui), Some(question)) = (self.ui.upgrade(), self.question.take()) else { return };
         let path = PathBuf::from(ui.get_answer_text().as_str());
         ui.set_question("".into());
-        ui.invoke_focus_editor();
+        self.focus_home();
         match question {
             Question::Open if answer == 0 && !path.as_os_str().is_empty() => {
                 self.open_path(path, None);

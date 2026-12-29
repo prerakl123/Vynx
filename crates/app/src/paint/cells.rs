@@ -348,6 +348,19 @@ fn drawing(canvas: &mut Canvas, ch: char, left: i32, width: u32, fg: Color, bg: 
                 }
             }
         }
+        '╭'..='╰' => {
+            // Lines that stop short of the corner, and a step between them.
+            let step = (width / 8).max(1) as i32;
+            let (x, y) = ((width as i32 - step) / 2, (height as i32 - step) / 2);
+            let (right, down) = (matches!(ch, '╭' | '╰'), matches!(ch, '╭' | '╮'));
+            let mut fill = |x: (i32, i32), y: (i32, i32)| {
+                canvas.fill(left + x.0 as f32, left + x.1 as f32, y.0 as u32, y.1 as u32, 0, fg);
+            };
+            fill(if right { (x + 2 * step, width as i32) } else { (0, x - step) }, (y, y + step));
+            fill((x, x + step), if down { (y + 2 * step, height as i32) } else { (0, y - step) });
+            let (x, y) = (if right { x + step } else { x - step }, if down { y + step } else { y - step });
+            fill((x, x + step), (y, y + step));
+        }
         _ => {
             let Some(at) = LINES.chars().position(|c| c == ch) else { return false };
             let (ways, thin) = (WAYS[at / 2], (width / 8).max(1));

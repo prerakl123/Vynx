@@ -1,12 +1,14 @@
 //! The timed test behind `--script`; see the top of `main.rs`.
 
 use crate::{
-    app::{Shared, Travel},
+    app::{Launch, Shared, Travel},
     commands::Action,
 };
+use editor_terminal::CommandLine;
 use editor_view::Axis;
 use slint::{Timer, TimerMode, language::KeyboardModifiers};
 use std::{
+    path::Path,
     rc::Rc,
     time::{Duration, Instant},
 };
@@ -21,9 +23,18 @@ enum Phase {
     Scroll,
     SplitType,
     SplitScroll,
+    /// A terminal opens.
+    TermStart,
+    /// It does nothing.
+    TermStill,
+    /// Typing in the editor while a program prints without pause.
+    TermFlood,
+    /// The program is stopped.
+    TermStop,
+    TermAfter,
 }
 
-const PHASES: [Phase; 7] = [
+const PHASES: [Phase; 12] = [
     Phase::Settle,
     Phase::Still,
     Phase::Blink,
@@ -31,6 +42,11 @@ const PHASES: [Phase; 7] = [
     Phase::Scroll,
     Phase::SplitType,
     Phase::SplitScroll,
+    Phase::TermStart,
+    Phase::TermStill,
+    Phase::TermFlood,
+    Phase::TermStop,
+    Phase::TermAfter,
 ];
 
 impl Phase {
@@ -39,11 +55,32 @@ impl Phase {
         let ms = Duration::from_millis;
         match self {
             Phase::Settle => (1, ms(1500)),
-            Phase::Still | Phase::Blink => (1, ms(5000)),
-            Phase::Type | Phase::SplitType => (200, ms(25)),
+            Phase::TermStart | Phase::TermStop => (1, ms(1000)),
+            Phase::Still | Phase::Blink | Phase::TermStill | Phase::TermAfter => (1, ms(5000)),
+            Phase::Type | Phase::SplitType | Phase::TermFlood => (200, ms(25)),
             Phase::Scroll | Phase::SplitScroll => (300, ms(16)),
         }
     }
+}
+
+/// Prints as fast as anyone reads.
+const FLOOD: &str = if cfg!(windows) {
+    "for /l %i in (0,0,1) do @echo a line of output from a program"
+} else {
+    "yes 'a line of output from a program'"
+};
+
+/// A plain shell that reads and writes no files of the user.
+pub fn launch(home: &Path) -> Launch {
+    let command = if cfg!(windows) {
+        CommandLine::new("cmd", ["/d", "/q"])
+    } else {
+        CommandLine::new("/bin/sh", [""; 0])
+    };
+    let env = [("ENV", "".as_ref()), ("PS1", "$ ".as_ref()), ("HISTFILE", "".as_ref())];
+    let homes = [("HOME", home.as_os_str()), ("USERPROFILE", home.as_os_str())];
+    let env = env.into_iter().chain(homes).map(|(name, value)| (name.into(), value.into()));
+    Launch { command: Some(command), env: env.collect() }
 }
 
 struct Meter {
@@ -110,7 +147,7 @@ pub fn start(app: &Shared, began: Instant) -> Rc<Timer> {
         let mut app = app.borrow_mut();
         step += 1;
         match PHASES[at] {
-            Phase::Type | Phase::SplitType => {
+            Phase::Type | Phase::SplitType | Phase::TermFlood => {
                 let key = ["l", "e", "t", " ", "x", "="][step as usize % 6];
                 app.key(key, &KeyboardModifiers::default());
             }
@@ -121,6 +158,10 @@ pub fn start(app: &Shared, began: Instant) -> Rc<Timer> {
             return;
         }
         meter.report(PHASES[at], app.timings.replace(Vec::new()).unwrap_or_default());
+        if let (count @ 1.., time) = app.terminal_work() {
+            let time = time.as_secs_f64() * 1e3 / count as f64;
+            println!("    the terminal was drawn {count} times, {time:.2} ms each");
+        }
         (at, step) = (at + 1, 0);
         let Some(next) = PHASES.get(at) else {
             timer.stop();
@@ -128,9 +169,16 @@ pub fn start(app: &Shared, began: Instant) -> Rc<Timer> {
             return;
         };
         match next {
-            Phase::Still => app.rest(Duration::from_secs(60)),
+            Phase::Still | Phase::TermStill | Phase::TermAfter => app.rest(Duration::from_secs(60)),
             Phase::Blink => app.rest(Duration::ZERO),
             Phase::SplitType => app.act(Action::Split(Axis::Right)),
+            Phase::TermStart => {
+                app.act(Action::ClosePane);
+                app.act(Action::Terminal);
+                app.act(Action::Editor);
+            }
+            Phase::TermFlood => app.terminal_type(FLOOD),
+            Phase::TermStop => app.terminal_interrupt(),
             _ => app.refresh(Travel::Jump),
         }
         timer.set_interval(next.plan().1);
