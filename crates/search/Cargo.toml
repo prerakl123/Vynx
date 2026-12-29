@@ -6,4 +6,11 @@ publish = false
 description = "Fuzzy matching, text search and project search"
 
 [dependencies]
+editor-text = { path = "../text" }
+memchr = "2"
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode"] }
+regex-syntax = "0.8"
 tempfile = "3"
+
+[dev-dependencies]
+regex = "1"
