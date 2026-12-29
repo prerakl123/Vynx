@@ -1,7 +1,14 @@
 name: test
-on: [push, workflow_dispatch]
+on:
+  push:
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
 permissions:
   contents: read
+# A newer push to the same branch replaces a run that is still going.
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     strategy:
