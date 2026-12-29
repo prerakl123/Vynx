@@ -376,6 +376,7 @@ impl App {
         let (Some(ui), Some(question)) = (self.ui.upgrade(), self.question.take()) else { return };
         let path = PathBuf::from(ui.get_answer_text().as_str());
         ui.set_question("".into());
+        ui.set_answers(ModelRc::default());
         ui.invoke_focus_editor();
         match question {
             Question::Open if answer == 0 && !path.as_os_str().is_empty() => {

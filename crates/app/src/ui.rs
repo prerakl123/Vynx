@@ -50,6 +50,13 @@ slint::slint! {
         in property <string> replace-all;
     }
 
+    // For the tests of the layout: when `pass` changes, every text of ours says where it
+    // is, and how wide it would like to be.
+    export global Check {
+        in property <int> pass;
+        callback found(string, length, length, length, length, length);
+    }
+
     export struct RowUi {
         source: image,
         active: bool,
@@ -116,6 +123,11 @@ slint::slint! {
         color: Colors.panel-text;
         font-size: 12px;
         vertical-alignment: center;
+        property <int> pass: Check.pass;
+        changed pass => {
+            Check.found(self.text, self.absolute-position.x, self.absolute-position.y, self.width, self.height,
+                self.preferred-width);
+        }
     }
 
     component Tab inherits Rectangle {
@@ -212,7 +224,8 @@ slint::slint! {
         background: Colors.background;
         clip: true;
         TouchArea { mouse-cursor: MouseCursor.text; clicked => { input.focus(); } }
-        if input.text == "": PanelText {
+        // Nothing is said about a field that is not there.
+        if input.text == "" && root.visible: PanelText {
             x: 8px;
             width: parent.width - 16px;
             height: 100%;
@@ -271,9 +284,11 @@ slint::slint! {
                 clip: true;
                 HorizontalLayout {
                     x: 0;
-                    width: self.preferred-width;
+                    // A line that is one piece of text ends in … where it does not fit.
+                    width: line.parts.length == 1 ? parent.width : self.preferred-width;
                     for part in line.parts: PanelText {
                         text: part.text;
+                        overflow: line.parts.length == 1 ? elide : clip;
                         font-size: 13px;
                         font-weight: part.hit ? 700 : 400;
                         color: part.hit ? Colors.accent : part.quiet ? Colors.muted : Colors.panel-text-active;
@@ -438,7 +453,7 @@ slint::slint! {
                         overflow: elide;
                     }
                     path := Field {
-                        visible: root.wants-text;
+                        visible: root.wants-text && root.question != "";
                         horizontal-stretch: root.wants-text ? 1 : 0;
                         max-width: root.wants-text ? 2000px : 0px;
                         hint: Labels.path-hint;
@@ -603,6 +618,7 @@ slint::slint! {
                         scroll-event(e) => { root.list-scrolled(e.delta-y); accept }
                     }
                     list-field := Field {
+                        visible: root.list-visible;
                         x: 6px;
                         y: 6px;
                         width: parent.width - 12px;
@@ -622,7 +638,7 @@ slint::slint! {
                             clicked => { root.list-clicked(i); }
                         }
                     }
-                    if root.list-note != "": PanelText {
+                    if root.list-visible && root.list-note != "": PanelText {
                         x: 12px;
                         y: parent.height - 24px;
                         width: parent.width - 24px;
@@ -660,6 +676,7 @@ slint::slint! {
                 visible: root.search-visible;
                 clip: true;
                 find-field := Field {
+                    visible: root.search-visible;
                     x: 8px;
                     y: 5px;
                     width: max(100px, min(440px, root.width * 0.45));
@@ -667,7 +684,7 @@ slint::slint! {
                     key(e) => { root.field-key(root.results-visible ? 4 : 2, e) }
                     edited => { root.find-edited(); }
                 }
-                HorizontalLayout {
+                if root.search-visible: HorizontalLayout {
                     x: find-field.width + 14px;
                     y: 5px;
                     width: parent.width - self.x - 8px;
@@ -725,8 +742,7 @@ slint::slint! {
                     hint: Labels.replace-hint;
                     key(e) => { root.field-key(3, e) }
                 }
-                HorizontalLayout {
-                    visible: root.replace-visible;
+                if root.replace-visible: HorizontalLayout {
                     x: find-field.width + 14px;
                     alignment: start;
                     width: parent.width - self.x;
@@ -745,9 +761,8 @@ slint::slint! {
                     }
                 }
             }
-            Rectangle {
-                height: root.results-visible ? root.result-lines.length * 24px : 0px;
-                visible: root.results-visible;
+            if root.results-visible: Rectangle {
+                height: root.result-lines.length * 24px;
                 background: Colors.background;
                 clip: true;
                 accessible-role: AccessibleRole.list;
@@ -765,14 +780,22 @@ slint::slint! {
                 padding-left: 12px;
                 padding-right: 12px;
                 spacing: 20px;
-                PanelText {
+                words := PanelText {
                     text: root.status;
                     horizontal-stretch: 1;
                     overflow: elide;
                     accessible-live-region: AccessibleLiveness.polite;
                 }
-                PanelText { text: root.position; }
-                PanelText {
+                // Where the cursor is gives way to a message that needs the room.
+                place := PanelText {
+                    property <bool> room:
+                        words.preferred-width + self.preferred-width + about.preferred-width + 64px <= root.width;
+                    text: root.position;
+                    visible: self.room;
+                    min-width: self.room ? self.preferred-width : 0px;
+                    max-width: self.room ? self.preferred-width : 0px;
+                }
+                about := PanelText {
                     text: Labels.about;
                     accessible-role: button;
                     accessible-label: self.text;

@@ -20,6 +20,8 @@
 mod app;
 mod commands;
 mod config;
+#[cfg(test)]
+mod fake_tests;
 mod keys;
 mod paint;
 mod paths;

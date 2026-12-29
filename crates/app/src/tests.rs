@@ -54,15 +54,15 @@ impl Platform for Memory {
 /// Slint calls the Command key of a Mac `Control`, and its Control key `Meta`.
 const REAL_CONTROL: Key = if cfg!(target_os = "macos") { Key::Meta } else { Key::Control };
 
-struct Test {
-    app: Shared,
-    ui: Shell,
+pub struct Test {
+    pub app: Shared,
+    pub ui: Shell,
     window: Rc<MinimalSoftwareWindow>,
     clipboard: Rc<RefCell<String>>,
     clock: Rc<Cell<Duration>>,
     pixels: Vec<Rgb8Pixel>,
     size: PhysicalSize,
-    dir: TempDir,
+    pub dir: TempDir,
 }
 
 const WIDTH: u32 = 800;
@@ -96,7 +96,11 @@ impl Test {
 
     /// A project of these files, with `settings` for the user.
     fn project(files: &[(&str, &str)], settings: &str) -> Self {
-        let dir = tempfile::tempdir().unwrap();
+        Self::project_in(tempfile::tempdir().unwrap(), files, settings)
+    }
+
+    /// The same in a folder that may hold other things already.
+    pub fn project_in(dir: TempDir, files: &[(&str, &str)], settings: &str) -> Self {
         write(&dir.path().join("config/settings.toml"), settings);
         for (name, content) in files {
             write(&dir.path().join("project").join(name), content);
@@ -157,7 +161,7 @@ impl Test {
         drawn
     }
 
-    fn wait(&mut self, ms: u64) -> &mut Self {
+    pub fn wait(&mut self, ms: u64) -> &mut Self {
         self.frames(ms);
         self
     }
@@ -174,28 +178,28 @@ impl Test {
         frames
     }
 
-    fn key(&mut self, key: impl Into<SharedString>) -> &mut Self {
+    pub fn key(&mut self, key: impl Into<SharedString>) -> &mut Self {
         let text = key.into();
         self.window.dispatch_event(WindowEvent::KeyPressed { text: text.clone() });
         self.window.dispatch_event(WindowEvent::KeyReleased { text });
         self
     }
 
-    fn held(&mut self, modifier: Key, key: impl Into<SharedString>) -> &mut Self {
+    pub fn held(&mut self, modifier: Key, key: impl Into<SharedString>) -> &mut Self {
         self.window.dispatch_event(WindowEvent::KeyPressed { text: modifier.into() });
         self.key(key);
         self.window.dispatch_event(WindowEvent::KeyReleased { text: modifier.into() });
         self
     }
 
-    fn held_two(&mut self, first: Key, second: Key, key: impl Into<SharedString>) -> &mut Self {
+    pub fn held_two(&mut self, first: Key, second: Key, key: impl Into<SharedString>) -> &mut Self {
         self.window.dispatch_event(WindowEvent::KeyPressed { text: first.into() });
         self.held(second, key);
         self.window.dispatch_event(WindowEvent::KeyReleased { text: first.into() });
         self
     }
 
-    fn typed(&mut self, text: &str) -> &mut Self {
+    pub fn typed(&mut self, text: &str) -> &mut Self {
         for c in text.chars() {
             let c = if c == '\n' { Key::Return.into() } else { c };
             self.key(c);
@@ -240,17 +244,17 @@ impl Test {
         app.work.focused().2.selections().iter().map(|s| (s.anchor, s.head)).collect()
     }
 
-    fn status(&self) -> String {
+    pub fn status(&self) -> String {
         self.ui.get_status().into()
     }
 
     /// Waits for background work, which has no event loop to report to here.
-    fn background(&mut self) -> &mut Self {
+    pub fn background(&mut self) -> &mut Self {
         self.app.borrow_mut().settle();
         self
     }
 
-    fn act(&mut self, action: Action) -> &mut Self {
+    pub fn act(&mut self, action: Action) -> &mut Self {
         self.app.borrow_mut().act(action);
         self
     }
@@ -259,12 +263,12 @@ impl Test {
         self.app.borrow().list_lines()
     }
 
-    fn config(&self, name: &str) -> PathBuf {
+    pub fn config(&self, name: &str) -> PathBuf {
         self.dir.path().join("config").join(name)
     }
 
     /// Comes back to the window after `ms`, as from another program.
-    fn away(&mut self, ms: u64) -> &mut Self {
+    pub fn away(&mut self, ms: u64) -> &mut Self {
         self.app.borrow_mut().set_window_active(false);
         self.wait(ms);
         self.app.borrow_mut().set_window_active(true);
@@ -276,7 +280,13 @@ impl Test {
         [p.r, p.g, p.b]
     }
 
-    fn shot(&mut self, name: &str) {
+    /// In the units of the window.
+    pub fn logical_size(&self) -> (f32, f32) {
+        let scale = self.ui.window().scale_factor();
+        (self.size.width as f32 / scale, self.size.height as f32 / scale)
+    }
+
+    pub fn shot(&mut self, name: &str) {
         self.draw();
         let Some(dir) = std::env::var_os("SHOTS") else { return };
         let file = fs::File::create(PathBuf::from(dir).join(format!("{name}.png"))).unwrap();
@@ -287,7 +297,7 @@ impl Test {
     }
 }
 
-fn write(path: &Path, content: &str) {
+pub fn write(path: &Path, content: &str) {
     fs::create_dir_all(path.parent().unwrap()).unwrap();
     fs::write(path, content).unwrap();
 }
