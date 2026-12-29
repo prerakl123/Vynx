@@ -79,7 +79,9 @@ fn links_inside_the_root_work() {
     let linked = project.path("linked");
     std::os::unix::fs::symlink(&project.root, &linked).unwrap();
     let through = Engine::new(Config { root: linked.clone(), ..Config::default() }).unwrap();
-    for path in [linked.join("src/b.rs"), project.root.join("src/b.rs")] {
+    // The temporary folder of macOS is itself behind a link, which nobody gave here.
+    let real = fs::canonicalize(&project.root).unwrap();
+    for path in [linked.join("src/b.rs"), real.join("src/b.rs")] {
         let read = call(&through, "read", json!({"path": path.to_str().unwrap()})).unwrap();
         assert_eq!(read["path"], "src/b.rs");
     }
