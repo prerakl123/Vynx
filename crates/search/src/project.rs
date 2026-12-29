@@ -36,6 +36,16 @@ const SNIFF: usize = 8 * 1024;
 const BEFORE: usize = 80;
 const PREVIEW: usize = CONTEXT - 8;
 
+/// Says which files to leave unread; see [`Options::skip`].
+#[derive(Clone)]
+pub struct Skip(pub Arc<dyn Fn(&Path) -> bool + Send + Sync>);
+
+impl std::fmt::Debug for Skip {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Skip")
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Options {
     /// Include hidden files and folders.
@@ -55,6 +65,8 @@ pub struct Options {
     /// Stop after this many matches, or files when listing.
     pub limit: usize,
     pub threads: usize,
+    /// Files to leave unread, asked with the path relative to the project folder.
+    pub skip: Option<Skip>,
 }
 
 impl Default for Options {
@@ -68,6 +80,7 @@ impl Default for Options {
             exclude: Vec::new(),
             limit: 200_000,
             threads: std::thread::available_parallelism().map_or(1, |n| n.get().min(4)),
+            skip: None,
         }
     }
 }
@@ -266,6 +279,7 @@ pub fn search_files(
     let mut new: Vec<_> = open
         .iter()
         .filter(|(path, _)| !seen.contains(*path) && path.is_relative())
+        .filter(|(path, _)| !options.skip.as_ref().is_some_and(|s| (s.0)(path)))
         .filter(|(path, _)| filter.wants_new(path) && !root.join(path).exists())
         .collect();
     new.sort_by_key(|(path, _)| *path);
@@ -361,7 +375,7 @@ fn walk<T: Send>(
             return;
         }
         let path = entry.path().strip_prefix(root).unwrap_or(entry.path());
-        if filter.wants(path) {
+        if filter.wants(path) && !options.skip.as_ref().is_some_and(|s| (s.0)(path)) {
             visit(entry.path(), path, send);
         }
     };
