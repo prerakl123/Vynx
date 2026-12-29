@@ -16,7 +16,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       # What the window library links to, and a font for the drawing tests.
@@ -25,6 +25,14 @@ jobs:
           sudo apt-get update -q &&
           sudo apt-get install -yq --no-install-recommends
           libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-0 fonts-dejavu-core
+      # The window library takes minutes to compile. Only the newest is worth keeping.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: ${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-
       # rust-toolchain.toml picks the version; this downloads it.
       - run: rustup toolchain install
       - run: rustup component add clippy rustfmt
