@@ -7,8 +7,8 @@
 use std::{
     fs::{self, File, Metadata},
     io::{self, Read, Write},
-    path::Path,
-    time::{Duration, SystemTime, UNIX_EPOCH},
+    path::{Path, PathBuf},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 const MAGIC: &[u8; 4] = b"CFGC";
@@ -158,6 +158,16 @@ pub(crate) fn read_source(path: &Path) -> Content {
     }
 }
 
+/// What one configuration file cost at the last load, for the startup report.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cost {
+    pub file: PathBuf,
+    pub time: Duration,
+    /// The compiled form was still good, so nothing was parsed.
+    pub cached: bool,
+    pub exists: bool,
+}
+
 /// What a source file looked like when it was parsed, and the result.
 #[derive(Clone)]
 pub(crate) struct Unit<T> {
@@ -166,6 +176,9 @@ pub(crate) struct Unit<T> {
     racy: bool,
     crc: u32,
     pub data: T,
+    /// How long the last look at the file took, and whether `data` was reused.
+    took: Duration,
+    kept: bool,
 }
 
 pub(crate) trait Packed: Sized {
@@ -181,17 +194,23 @@ impl<T> Unit<T> {
         dirty: &mut bool,
         parse: impl FnOnce(Content) -> T,
     ) -> (Self, bool) {
-        if let Some(mut unit) = old
-            && unit.fresh(path, dirty)
-        {
-            return (unit, true);
-        }
-        (Self::build(path, parse), false)
+        let began = Instant::now();
+        let old = old.and_then(|mut unit| unit.fresh(path, dirty).then_some(unit));
+        let (mut unit, kept) = match old {
+            Some(unit) => (unit, true),
+            None => (Self::build(path, parse), false),
+        };
+        (unit.took, unit.kept) = (began.elapsed(), kept);
+        (unit, kept)
+    }
+
+    pub fn cost(&self, file: &Path) -> Cost {
+        Cost { file: file.to_path_buf(), time: self.took, cached: self.kept, exists: self.stamp.is_some() }
     }
 
     /// Data built into the program; the cache key must identify its version.
     pub fn fixed(data: T) -> Self {
-        Self { stamp: None, racy: false, crc: 0, data }
+        Self { stamp: None, racy: false, crc: 0, data, took: Duration::ZERO, kept: false }
     }
 
     /// Reads and parses `path`. The stamp is taken first, so that a change made
@@ -206,7 +225,7 @@ impl<T> Unit<T> {
             Content::Failed(_) => (0, true),
         };
         let racy = failed || stamp.is_some_and(Stamp::recent);
-        Self { stamp, racy, crc, data: parse(content) }
+        Self { stamp, racy, crc, data: parse(content), took: Duration::ZERO, kept: false }
     }
 
     /// Whether the file is still as it was. Sets `dirty` if the cache should be
@@ -249,7 +268,7 @@ pub(crate) fn load<T: Packed>(path: &Path, key: &[u8]) -> Option<Vec<(String, Un
             _ => Some(Stamp { len: r.u64()?, secs: r.u64()?, nanos: r.u32()?.min(999_999_999) }),
         };
         let (racy, crc) = (r.u8()? != 0, r.u32()?);
-        Some((name, Unit { stamp, racy, crc, data: T::read(r)? }))
+        Some((name, Unit { stamp, racy, crc, data: T::read(r)?, took: Duration::ZERO, kept: false }))
     })?;
     r.0.is_empty().then_some(units)
 }

@@ -46,15 +46,20 @@ impl Schema {
             .words("gutter"),
             new(
                 "cursor.style",
-                Kind::choice(&["line", "block", "underline"]),
-                text("line"),
+                Kind::choice(&["bar", "block", "underline", "outline"]),
+                text("bar"),
                 "Shape of the text cursor.",
             )
             .words("caret shape pointer")
             .layers(personal),
-            new("cursor.width", Kind::Int { min: 1, max: 8 }, Int(2), "Width of the line cursor in pixels.")
-                .words("caret thickness")
-                .layers(personal),
+            new(
+                "cursor.width",
+                Kind::Int { min: 1, max: 8 },
+                Int(2),
+                "Thickness of a bar, underline or outline cursor in pixels.",
+            )
+            .words("caret thickness")
+            .layers(personal),
             new("cursor.blink", Kind::Bool, Bool(true), "Make the cursor blink.")
                 .words("caret flash flashing")
                 .layers(personal),

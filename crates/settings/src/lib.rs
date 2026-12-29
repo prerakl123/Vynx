@@ -19,6 +19,7 @@ mod theme;
 mod toml;
 mod write;
 
+pub use cache::Cost;
 pub use keymap::{Binding, Chord, Conflict, Key, Keymap, KeymapSources, Lookup, Platform, When};
 pub use problem::{Problem, ProblemKind};
 pub use schema::{Kind, Layer, Layers, RegisterError, Schema, Setting};

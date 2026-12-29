@@ -1,7 +1,7 @@
 //! Key sequences to command names: a base preset with the user's changes on top.
 
 use crate::{
-    Problem, ProblemKind,
+    Cost, Problem, ProblemKind,
     cache::{self, Content, Packed, Reader, Unit, Writer},
     toml::{self, Lines},
 };
@@ -377,6 +377,7 @@ pub struct Keymap {
     first: HashMap<Chord, Vec<usize>>,
     problems: Vec<Problem>,
     from_cache: bool,
+    costs: Vec<Cost>,
 }
 
 impl Keymap {
@@ -422,6 +423,7 @@ impl Keymap {
             first: HashMap::new(),
             problems: Vec::new(),
             from_cache,
+            costs: files.iter().filter_map(|(unit, path, _)| Some(unit.cost((*path)?))).collect(),
         };
         for (unit, path, user) in &files {
             let path = path.unwrap_or(Path::new(""));
@@ -479,6 +481,11 @@ impl Keymap {
 
     pub fn problems(&self) -> &[Problem] {
         &self.problems
+    }
+
+    /// What each file cost to load; the built-in preset is not a file.
+    pub fn costs(&self) -> &[Cost] {
+        &self.costs
     }
 
     pub fn from_cache(&self) -> bool {

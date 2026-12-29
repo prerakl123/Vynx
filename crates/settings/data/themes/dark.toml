@@ -6,6 +6,9 @@ secondary = "#15181d"
 raised = "#23272f"
 selection = "#2b3852"
 line_highlight = "#20242c"
+# Search results; the active one is where the cursor is.
+match = "#363220"
+match_active = "#503c0f"
 
 [colors.text]
 primary = "#e4e7ed"

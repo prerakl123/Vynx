@@ -18,21 +18,33 @@ fn command<'a>(map: &'a Keymap, pressed: &str, contexts: &[&str]) -> Option<&'a 
     }
 }
 
+/// Whether some state of the window makes both conditions true. The keys go to one
+/// place at a time, and there is one system.
+fn can_meet(a: &When, b: &When) -> bool {
+    const PLACES: [&str; 6] = ["editor", "list", "find", "replace", "results", "bar"];
+    const STATES: [&str; 4] = ["search", "question", "asked", "completion"];
+    (0..(PLACES.len() * 3) << STATES.len()).any(|n| {
+        let (states, rest) = (n % (1 << STATES.len()), n >> STATES.len());
+        let (place, system) = (PLACES[rest % PLACES.len()], ["linux", "windows", "mac"][rest / PLACES.len()]);
+        let is = |name: &str| {
+            name == place
+                || name == system
+                || STATES.iter().position(|s| *s == name).is_some_and(|i| states >> i & 1 == 1)
+        };
+        // Completions show only while typing in the editor.
+        (place == "editor" || !is("completion")) && a.holds(is) && b.holds(is)
+    })
+}
+
 #[test]
 fn the_default_preset_is_sound() {
     for platform in [Platform::Linux, Platform::Windows, Platform::Mac] {
         let map = Keymap::load(platform, &KeymapSources::default());
         assert!(map.problems().is_empty(), "{:?}", map.problems());
         assert!(map.bindings().len() > 50);
-        // Shared keys must be told apart by their conditions, apart from known pairs.
-        for c in map.conflicts() {
-            let pair = (&*c.first.command, &*c.second.command);
-            let known = [("completion.accept", "edit.indent"), ("search.close", "completion.close")];
-            assert!(
-                known.iter().any(|k| pair == *k || pair == (k.1, k.0)),
-                "{platform:?} {pair:?} {}",
-                c.first.display(platform)
-            );
+        // Shared keys must be told apart by their conditions.
+        if let Some(c) = map.conflicts().iter().find(|c| can_meet(&c.first.when, &c.second.when)) {
+            panic!("{platform:?} {} {} {}", c.first.command, c.second.command, c.first.display(platform));
         }
     }
 }

@@ -1,7 +1,7 @@
 //! Themes: colours under names that say what they are for.
 
 use crate::{
-    Problem, ProblemKind, Value,
+    Cost, Problem, ProblemKind, Value,
     cache::{self, Content, Unit, Writer},
     problem::nearest,
     settings::{File, parse},
@@ -37,6 +37,8 @@ tokens! {
     SurfaceRaised => "surface.raised",
     SurfaceSelection => "surface.selection",
     SurfaceLineHighlight => "surface.line_highlight",
+    SurfaceMatch => "surface.match",
+    SurfaceMatchActive => "surface.match_active",
     TextPrimary => "text.primary",
     TextSecondary => "text.secondary",
     TextMuted => "text.muted",
@@ -135,6 +137,8 @@ pub struct LoadedTheme {
     pub theme: Theme,
     pub problems: Vec<Problem>,
     pub from_cache: bool,
+    /// Files looked for, including missing ones.
+    pub costs: Vec<Cost>,
 }
 
 impl Theme {
@@ -174,7 +178,8 @@ impl Theme {
         {
             cache::store(path, &key, loader.used.iter().map(|(n, u)| (n.as_str(), u)));
         }
-        LoadedTheme { theme, problems: loader.problems, from_cache: loader.reused }
+        let costs = loader.used.iter().filter_map(|(n, unit)| Some(unit.cost(&loader.path(n)?))).collect();
+        LoadedTheme { theme, problems: loader.problems, from_cache: loader.reused, costs }
     }
 
     /// Text colours that are harder to read than `minimum` (4.5 is WCAG AA).
@@ -203,9 +208,15 @@ impl Theme {
         ];
         let base = Color { a: 255, ..self.color(SurfacePrimary) };
         let mut out = Vec::new();
-        for surface in
-            [SurfacePrimary, SurfaceSecondary, SurfaceRaised, SurfaceSelection, SurfaceLineHighlight]
-        {
+        for surface in [
+            SurfacePrimary,
+            SurfaceSecondary,
+            SurfaceRaised,
+            SurfaceSelection,
+            SurfaceLineHighlight,
+            SurfaceMatch,
+            SurfaceMatchActive,
+        ] {
             let behind = self.color(surface).over(base);
             for &text in TEXT {
                 // Panels and popups hold interface text; selections hold code.

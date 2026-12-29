@@ -1,7 +1,7 @@
 //! The layered settings of one window.
 
 use crate::{
-    Error, Kind, Layer, Problem, ProblemKind, Result, Schema, Setting, Value,
+    Cost, Error, Kind, Layer, Problem, ProblemKind, Result, Schema, Setting, Value,
     cache::{self, Content, Packed, Reader, Unit, Writer},
     problem::nearest,
     schema::RegisterError,
@@ -296,6 +296,11 @@ impl Settings {
         let result = settings.into_iter().try_for_each(|s| self.schema.register(s));
         self.check();
         result
+    }
+
+    /// What each file cost at the last load.
+    pub fn costs(&self) -> impl Iterator<Item = Cost> {
+        self.slots.iter().zip(&self.files).map(|(slot, file)| file.cost(&slot.path))
     }
 
     /// Whether the last load took every file from the cache.
