@@ -1,9 +1,9 @@
 id,group,what,target,hard_limit,tier,enforced_from,latest_result
-L-01,Config,All settings layers from cache,5 ms,10 ms,T0,M1,not measured
-L-02,Config,All settings layers with cache rebuild,30 ms,60 ms,T0,M1,not measured
-L-03,Config,Apply one changed setting live,16 ms,50 ms,T0,M1,not measured
-L-04,Config,Keymap,3 ms,8 ms,T0,M1,not measured
-L-05,Config,Theme load or switch,10 ms,16 ms,T0,M1,not measured
+L-01,Config,All settings layers from cache,5 ms,10 ms,T0,M1,"0.27 ms on 5900HX laptop, 1376e28; not a T0 machine"
+L-02,Config,All settings layers with cache rebuild,30 ms,60 ms,T0,M1,"0.85 ms on 5900HX laptop, 1376e28; not a T0 machine"
+L-03,Config,Apply one changed setting live,16 ms,50 ms,T0,M1,"4.9 ms including the disk write but no redraw, on 5900HX laptop, 1376e28; not a T0 machine; five times that is over target, within limit"
+L-04,Config,Keymap,3 ms,8 ms,T0,M1,"0.18 ms on 5900HX laptop, 1376e28; not a T0 machine"
+L-05,Config,Theme load or switch,10 ms,16 ms,T0,M1,"0.13 ms without redraw, on 5900HX laptop, 1376e28; not a T0 machine"
 L-06,Config,File-type mappings for all languages,2 ms,5 ms,T0,M2,not measured
 L-07,Config,Mode file,2 ms,5 ms,T0,M2,not measured
 L-08,Config,Component list with 100 installed,10 ms,20 ms,T0,M2,not measured
