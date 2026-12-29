@@ -37,9 +37,10 @@ Needs Git 2.29 or newer (the repository uses SHA-256) and Rust through rustup, w
 1. **Owner:** use the window for real work and note what feels wrong (T-034).
 2. **Owner:** accept or change the `proposed` decisions. D-048 to D-071 came from this work; it also rests on D-001, D-002, D-003, D-014 and D-015.
 3. **Owner:** say whether to open a pull request from `feature/m1-connect` into `main`. This was asked and not answered, so none was opened.
-4. Read `docs/UI_REFERENCE.md`, then start the first panels from it (T-039) and the settings screen (T-013).
-5. Clean interface (T-041), and the panel format for components (T-036).
-6. M2, starting with component packaging (T-016), once D-010 is accepted.
+4. **Owner:** answer the ten design questions at the end of `docs/UI_REFERENCE.md`, first of all whether T-038 can be closed and which theme is the default.
+5. Then start the first panels from it (T-039) and the settings screen (T-013).
+6. Clean interface (T-041), and the panel format for components (T-036).
+7. M2, starting with component packaging (T-016), once D-010 is accepted.
 
 ## Branches
 

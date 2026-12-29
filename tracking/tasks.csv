@@ -11,7 +11,7 @@ T-009,M0,Protocol experiment: numbered edits over SSH at 200 ms delay,done,D-002
 T-010,M0,Write comparison and decide toolkit,done,D-040,Three-way benchmark recorded in the plan; code at 308dfb0392
 T-011,M1,"Text buffer, undo and crash-safe recovery",done,D-003 D-048 D-049 D-050,"b0c429d on feature/m1-text-buffer; tests pass on hosted Linux, Windows and macOS (run at 1376e28)"
 T-012,M1,Editor view with multiple cursors and splits,done,D-005 D-057 D-058 D-059,"aa891a3 and 65af795; hosted Linux and Windows pass, macOS passed except a terminal test since fixed. Hand testing by the owner is part of T-034"
-T-013,M1,"Settings schema, layers, cache and settings screen",doing,D-014 D-015 D-052 D-053 D-054 D-066 D-067,"Engine 415832a, connected to the window in 86bcafd with live changes; all limits met. Left: the settings screen (needs T-038)"
+T-013,M1,"Settings schema, layers, cache and settings screen",doing,D-014 D-015 D-052 D-053 D-054 D-066 D-067,"Engine 415832a, connected to the window in 86bcafd with live changes; all limits met. Left: the settings screen, which can start from docs/UI_REFERENCE.md"
 T-014,M1,Benchmarks and automatic budget checks,done,D-016 D-017 D-051,"a5593ba on feature/m1-budget-checks; instruction counts checked on every push. Memory and nightly timings on fixed hardware wait for the app and T-022"
 T-015,M1,"Keymaps, themes, search, terminal and startup report",done,D-016 D-055 D-056 D-060 D-061 D-062 D-065 D-068 D-070 D-071,"All in the window on feature/m1-connect. Presets need checking by people who use those editors; Windows and macOS terminals need hand testing (T-034)"
 T-016,M2,"Component format, manager, signing and offline install",todo,D-010 D-011,
@@ -36,7 +36,7 @@ T-034,M1,"Test combined approach on Windows, macOS, Wayland, high-density screen
 T-035,M1,"Translation keys for all text, with a fake-language check",done,D-042,"af82656 and 5c0509c on feature/m1-connect. Key names and messages of the system and the TOML reader stay English"
 T-036,M1,Panel description format for components,todo,D-041,
 T-037,M4,First display language packs and mirrored layout,todo,D-042,Z-03
-T-038,M0,Owner creates the design prototype from docs/DESIGN_PROMPT.md,doing,D-040 D-041 D-072,"Concept images and a document received 2026-12-29; being summarised in docs/UI_REFERENCE.md, which will say what is still missing"
-T-039,M1,Turn the design handoff into Slint panels and theme tokens,todo,D-040,Needs T-038
+T-038,M0,Owner creates the design prototype from docs/DESIGN_PROMPT.md,doing,D-040 D-041 D-072,"22 concept images received and summarised in docs/UI_REFERENCE.md. The Prompt 7 handoff files do not exist; owner to decide whether the concept is enough to close this (recommended)"
+T-039,M1,Turn the design handoff into Slint panels and theme tokens,todo,D-040 D-072,"Can start from docs/UI_REFERENCE.md section 8. Several concept colours fail the 4.5:1 contrast rule; use the replacements listed there"
 T-040,M0,Benchmark Slint against Floem and Qt,done,D-040 D-043,feature/m0-ui-toolkit at 308dfb0392
-T-041,M2,"Clean interface: reduce visible controls, hide and reveal the rest, and offer levels for different users",todo,D-072 D-073 D-025,"Owner's requirement, 2026-12-29. Ideas in experience.csv E-30 to E-37. Start with a count of visible controls and a target; try each idea with real users before making it the default"
+T-041,M2,"Clean interface: reduce visible controls, hide and reveal the rest, and offer levels for different users",todo,D-072 D-073 D-025,"Ideas in experience.csv E-30 to E-37; audit and proposal in docs/UI_REFERENCE.md section 7, which counts about 71 controls in the concept against a goal of 5 to 8 at rest. Try with real users before changing defaults"
