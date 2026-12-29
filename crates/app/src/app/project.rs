@@ -253,7 +253,7 @@ impl App {
         let at = file.lines.get(line.unwrap_or(0)).map(spot);
         self.results.pinned = true;
         self.open_path(path, at);
-        self.focus_editor();
+        self.go_home(false);
     }
 
     pub(super) fn draw_results(&mut self) {

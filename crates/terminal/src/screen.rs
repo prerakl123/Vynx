@@ -335,6 +335,16 @@ impl Screen {
         self.listener.lock().title.clone()
     }
 
+    pub(crate) fn has_events(&self) -> bool {
+        let out = self.listener.lock();
+        out.title_changed || out.bell || out.clipboard.is_some()
+    }
+
+    /// Changes what [`Config::colors`] says, for a new theme.
+    pub fn set_colors(&mut self, colors: [(u8, u8, u8); 3]) {
+        self.config.colors = Some(colors);
+    }
+
     pub fn modes(&self) -> Modes {
         let mode = self.term.mode();
         let has = |m| mode.contains(m);

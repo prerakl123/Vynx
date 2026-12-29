@@ -65,6 +65,9 @@ impl App {
     }
 
     pub fn composing(&mut self, new: &str) {
+        if self.panel.home {
+            return self.terminal_composing(new);
+        }
         if self.compose != new {
             if self.compose.is_empty()
                 && let Some(ui) = self.ui.upgrade()

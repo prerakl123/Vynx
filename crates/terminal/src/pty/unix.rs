@@ -1,8 +1,8 @@
 //! Linux and macOS. One thread moves bytes both ways and sleeps in `poll`; a
 //! second waits for the program to end.
 
-use super::{CommandLine, DRAIN, ENVIRONMENT, GRACE, MAX_QUEUED, MAX_QUEUED_REPLIES, REMOVED};
-use crate::{Error, Exit, Options, Result, Size, terminal::Shared};
+use super::{CommandLine, DRAIN, ENVIRONMENT, Grace, MAX_QUEUED, MAX_QUEUED_REPLIES, REMOVED};
+use crate::{Error, Exit, Options, Result, Size, pace::Pace, terminal::Shared};
 use std::{
     collections::VecDeque,
     ffi::{CStr, OsStr, OsString},
@@ -278,7 +278,7 @@ impl Pty {
         set_size(self.master.as_raw_fd(), size).map_err(Error::Pty)
     }
 
-    pub(crate) fn close(self, done: mpsc::Sender<()>) {
+    pub(crate) fn close(self, grace: Arc<Grace>, done: mpsc::Sender<()>) {
         let _ = thread::Builder::new().name("terminal-close".into()).spawn(move || {
             let Pty { master, mut waker, state, pid, io, waiter } = self;
             // Ask first, while the processes are still easy to find. Once the program
@@ -298,13 +298,13 @@ impl Pty {
             // Closing our end also hangs up whatever is still attached.
             drop(master);
             if members > 0 {
-                let deadline = Instant::now() + GRACE;
-                while kill_session(pid, 0) > 0 && Instant::now() < deadline {
+                while kill_session(pid, 0) > 0 && !grace.over() {
                     thread::sleep(Duration::from_millis(10));
                 }
                 kill_session(pid, libc::SIGKILL);
             }
             let _ = waiter.join();
+            super::give_memory_back();
             let _ = done.send(());
         });
     }
@@ -357,16 +357,21 @@ fn session_members(session: libc::pid_t) -> Vec<libc::pid_t> {
 /// Reads output and writes input until told to close or the terminal hangs up.
 fn serve(master: &File, mut wake: PipeReader, state: &State, shared: &Shared) {
     let mut buffer = vec![0; 64 << 10];
-    let mut deadline = None;
+    let (mut deadline, mut resting) = (None, None::<Instant>);
+    let mut pace = Pace::default();
     while !shared.closed.load(Ordering::Acquire) {
         let writing = !state.queue().is_empty();
         let out = if writing { libc::POLLOUT } else { 0 };
+        // During a pause it only writes, so that Ctrl+C still arrives at once.
+        resting = resting.filter(|r| *r > Instant::now());
+        let read = if resting.is_some() { 0 } else { libc::POLLIN };
         let mut fds = [
-            libc::pollfd { fd: master.as_raw_fd(), events: libc::POLLIN | out, revents: 0 },
+            libc::pollfd { fd: master.as_raw_fd(), events: read | out, revents: 0 },
             libc::pollfd { fd: wake.as_raw_fd(), events: libc::POLLIN, revents: 0 },
         ];
-        // Sleeps without limit unless a held-back screen update must be shown.
-        let timeout = deadline.map_or(-1, |d: Instant| {
+        // Sleeps without limit unless a held-back screen update must be shown, or a
+        // pause ends.
+        let timeout = [deadline, resting].into_iter().flatten().min().map_or(-1, |d: Instant| {
             d.saturating_duration_since(Instant::now()).as_millis() as libc::c_int + 1
         });
         // SAFETY: two initialised entries.
@@ -407,7 +412,10 @@ fn serve(master: &File, mut wake: PipeReader, state: &State, shared: &Shared) {
                 }
             }
             if filled > 0 {
+                let start = Instant::now();
                 replies = shared.output(&buffer[..filled]);
+                let now = Instant::now();
+                resting = Some(now + pace.pause(filled, now - start, now));
             }
             if hung_up {
                 break;

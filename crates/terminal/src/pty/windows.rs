@@ -2,8 +2,8 @@
 //! everything it starts, so nothing is left running even if this process dies.
 //! Pipes block, so reading, writing, applying output and waiting each have a thread.
 
-use super::{CommandLine, DRAIN, ENVIRONMENT, GRACE, MAX_QUEUED, MAX_QUEUED_REPLIES, REMOVED};
-use crate::{Error, Exit, Options, Result, Size, terminal::Shared};
+use super::{CommandLine, DRAIN, ENVIRONMENT, Grace, MAX_QUEUED, MAX_QUEUED_REPLIES, REMOVED};
+use crate::{Error, Exit, Options, Result, Size, pace::Pace, terminal::Shared};
 use std::{
     collections::BTreeMap,
     env,
@@ -25,7 +25,7 @@ use std::{
     time::Instant,
 };
 use windows_sys::Win32::{
-    Foundation::HANDLE,
+    Foundation::{HANDLE, WAIT_TIMEOUT},
     System::{
         Console::{COORD, ClosePseudoConsole, CreatePseudoConsole, HPCON, ResizePseudoConsole},
         JobObjects::{
@@ -386,22 +386,21 @@ impl Pty {
         if status < 0 { Err(Error::Pty(io::Error::from_raw_os_error(status))) } else { Ok(()) }
     }
 
-    pub(crate) fn close(self, done: mpsc::Sender<()>) {
+    pub(crate) fn close(self, grace: Arc<Grace>, done: mpsc::Sender<()>) {
         let _ = thread::Builder::new().name("terminal-close".into()).spawn(move || {
             let Pty { console, process, writer, threads } = self;
-            let deadline = Instant::now() + GRACE;
             // Tells attached programs that their window is closing.
             console.close();
             // SAFETY: both handles live as long as `process`.
             unsafe {
-                let left = deadline.saturating_duration_since(Instant::now()).as_millis() as u32;
-                WaitForSingleObject(handle(&process.process), left);
+                while WaitForSingleObject(handle(&process.process), 10) == WAIT_TIMEOUT && !grace.over() {}
                 TerminateJobObject(handle(&process.job), 1);
             }
             drop(writer);
             threads.into_iter().for_each(|t| {
                 let _ = t.join();
             });
+            super::give_memory_back();
             let _ = done.send(());
         });
     }
@@ -413,6 +412,7 @@ fn coord(size: Size) -> COORD {
 
 /// Applies output to the screen, waking by itself only for a held-back update.
 fn apply(received: &mpsc::Receiver<Vec<u8>>, shared: &Shared, writer: &std::sync::Weak<Writer>) {
+    let mut pace = Pace::default();
     loop {
         let deadline = shared.screen.lock().sync_deadline();
         let chunk = match deadline {
@@ -421,7 +421,14 @@ fn apply(received: &mpsc::Receiver<Vec<u8>>, shared: &Shared, writer: &std::sync
         };
         let ended = matches!(chunk, Err(mpsc::RecvTimeoutError::Disconnected));
         let replies = match chunk {
-            Ok(bytes) if !shared.closed.load(Ordering::Acquire) => shared.output(&bytes),
+            Ok(bytes) if !shared.closed.load(Ordering::Acquire) => {
+                let start = Instant::now();
+                let replies = shared.output(&bytes);
+                let now = Instant::now();
+                // Writing has a thread of its own, which goes on.
+                thread::sleep(pace.pause(bytes.len(), now - start, now));
+                replies
+            }
             Ok(_) => Vec::new(),
             Err(_) if deadline.is_some() => shared.flush_sync(),
             Err(_) => Vec::new(),

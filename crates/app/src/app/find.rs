@@ -146,7 +146,7 @@ impl App {
                 ui.set_search_visible(false);
                 ui.set_replace_visible(false);
                 ui.set_results_visible(false);
-                ui.invoke_focus_editor();
+                self.focus_home();
             }
         }
     }

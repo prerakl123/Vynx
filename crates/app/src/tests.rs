@@ -1,6 +1,8 @@
 //! The real window, drawn into memory. Nothing here needs a display, and the clipboard
 //! is a variable. Set `SHOTS=<folder>` to get each `shot` as a picture.
 
+mod terminal;
+
 use crate::{
     app::{App, Setup, Shared, Travel},
     commands::Action,
@@ -139,6 +141,7 @@ impl Test {
             },
             patience: Duration::from_secs(60),
             report: Report { steps, files, drawn: None },
+            launch: crate::script::launch(dir.path()),
         };
         let app = App::start(&ui, setup);
 
@@ -159,6 +162,11 @@ impl Test {
             drawn = region.iter().map(|(_, size)| size.width * size.height).sum();
         });
         drawn
+    }
+
+    /// The most pixels drawn at once in this time.
+    fn wait_most(&mut self, ms: u64) -> u32 {
+        self.frames(ms).into_iter().max().unwrap_or(0)
     }
 
     pub fn wait(&mut self, ms: u64) -> &mut Self {

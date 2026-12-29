@@ -1,7 +1,8 @@
 //! A program running in a pseudo-terminal together with its screen.
 
 use crate::{
-    CommandLine, Config, Error, Event, Key, Mods, MouseEvent, Result, Screen, Scroll, Size, Snapshot, pty,
+    CommandLine, Config, Error, Event, Key, Mods, MouseEvent, Result, Screen, Scroll, Size, Snapshot,
+    pty::{self, Grace},
 };
 use alacritty_terminal::sync::FairMutex;
 use std::{
@@ -38,6 +39,8 @@ pub struct Exit {
 /// What the threads serving the pseudo-terminal share with the caller.
 pub(crate) struct Shared {
     pub(crate) screen: FairMutex<Screen>,
+    /// New output is worth a wake-up, and not only events.
+    watched: AtomicBool,
     /// Set from the wake-up call until the caller next looks, to send only one.
     pending: AtomicBool,
     pub(crate) closed: AtomicBool,
@@ -48,14 +51,17 @@ pub(crate) struct Shared {
 impl Shared {
     /// Applies output and returns the answers owed to the program.
     pub(crate) fn output(&self, bytes: &[u8]) -> Vec<u8> {
-        let mut replies = Vec::new();
+        let (mut replies, mut events) = (Vec::new(), false);
         for chunk in bytes.chunks(16 << 10) {
             // Fair, so that a flood of output cannot keep the caller waiting.
             let mut screen = self.screen.lock();
             screen.feed(chunk);
             replies.append(&mut screen.take_replies());
+            events |= screen.has_events();
         }
-        self.notify();
+        if events || self.watched.load(Ordering::Acquire) {
+            self.notify();
+        }
         replies
     }
 
@@ -87,13 +93,26 @@ pub struct Terminal {
 }
 
 /// A terminal that is shutting down in the background.
-pub struct Closing(mpsc::Receiver<()>);
+pub struct Closing {
+    done: mpsc::Receiver<()>,
+    grace: Arc<Grace>,
+}
 
 impl Closing {
-    /// Waits until the processes and threads are gone, for use when the whole
-    /// application is about to exit. Returns false if `limit` passed first.
+    /// Leaves programs that ignore the request to end hardly any time before they are
+    /// killed, for when the whole application is about to exit.
+    pub fn hurry(&self) {
+        self.grace.shorten();
+    }
+
+    pub fn is_done(&self) -> bool {
+        !matches!(self.done.try_recv(), Err(mpsc::TryRecvError::Empty))
+    }
+
+    /// Waits until the processes and threads are gone. Returns false if `limit` passed
+    /// first; what still runs then is no longer looked after once the application exits.
     pub fn wait(self, limit: Duration) -> bool {
-        !matches!(self.0.recv_timeout(limit), Err(mpsc::RecvTimeoutError::Timeout))
+        !matches!(self.done.recv_timeout(limit), Err(mpsc::RecvTimeoutError::Timeout))
     }
 }
 
@@ -107,6 +126,7 @@ impl Terminal {
         let size = options.size.clamped();
         let shared = Arc::new(Shared {
             screen: FairMutex::new(Screen::new(size, options.config)),
+            watched: AtomicBool::new(true),
             pending: AtomicBool::new(false),
             closed: AtomicBool::new(false),
             exit: Mutex::new(None),
@@ -131,7 +151,28 @@ impl Terminal {
         let exit = *self.shared.exit.lock().unwrap_or_else(|e| e.into_inner());
         let mut screen = self.shared.screen.lock();
         screen.update(snapshot);
-        let mut events = screen.take_events();
+        let events = screen.take_events();
+        drop(screen);
+        self.with_exit(events, exit)
+    }
+
+    /// Whether new output is worth a wake-up. A terminal that nobody sees need not be
+    /// drawn, so it only reports events. After a change, look once with [`Terminal::update`]
+    /// or [`Terminal::events`], because a wake-up may already be on its way.
+    pub fn watch(&self, watched: bool) {
+        self.shared.watched.store(watched, Ordering::Release);
+    }
+
+    /// What happened since last time, for a terminal that is not being drawn.
+    pub fn events(&mut self) -> Vec<Event> {
+        self.shared.pending.store(false, Ordering::Release);
+        let exit = *self.shared.exit.lock().unwrap_or_else(|e| e.into_inner());
+        let events = self.shared.screen.lock().take_events();
+        self.with_exit(events, exit)
+    }
+
+    /// Adds the end of the program, once.
+    fn with_exit(&mut self, mut events: Vec<Event>, exit: Option<Exit>) -> Vec<Event> {
         if let Some(exit) = exit.filter(|_| !self.exit_reported) {
             self.exit_reported = true;
             events.push(Event::Exited(exit));
@@ -172,6 +213,11 @@ impl Terminal {
         self.type_bytes(bytes)
     }
 
+    /// Sends text that was typed or composed, which is not a single key.
+    pub fn text(&self, text: &str) -> Result<()> {
+        self.type_bytes(text.chars().filter(|c| !c.is_control()).collect::<String>().into_bytes())
+    }
+
     /// Returns false when the program does not want the event.
     pub fn mouse(&self, event: MouseEvent) -> Result<bool> {
         let bytes = self.screen().mouse_bytes(event);
@@ -198,11 +244,12 @@ impl Terminal {
 
     fn start_close(&mut self) -> Closing {
         let (done, wait) = mpsc::channel();
+        let grace = Arc::new(Grace::new());
         self.shared.closed.store(true, Ordering::Release);
         if let Some(pty) = self.pty.take() {
-            pty.close(done);
+            pty.close(grace.clone(), done);
         }
-        Closing(wait)
+        Closing { done: wait, grace }
     }
 }
 

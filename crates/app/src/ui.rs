@@ -48,6 +48,11 @@ slint::slint! {
         in property <string> close-label;
         in property <string> replace-one;
         in property <string> replace-all;
+        in property <string> terminal;
+        in property <string> terminal-new;
+        in property <string> terminal-new-label;
+        in property <string> terminal-hide-label;
+        in property <string> terminal-bell;
     }
 
     // For the tests of the layout: when `pass` changes, every text of ours says where it
@@ -132,12 +137,14 @@ slint::slint! {
 
     component Tab inherits Rectangle {
         in property <TabUi> tab;
+        // What its dot means.
+        in property <string> mark: Labels.unsaved;
         callback chosen;
         callback closed;
         width: 180px;
         background: tab.active ? Colors.background : Colors.panel;
         accessible-role: AccessibleRole.tab;
-        accessible-label: tab.unsaved ? tab.title + ", " + Labels.unsaved : tab.title;
+        accessible-label: tab.unsaved ? tab.title + ", " + root.mark : tab.title;
         accessible-item-selected: tab.active;
         accessible-action-default => { root.chosen(); }
         TouchArea {
@@ -364,6 +371,22 @@ slint::slint! {
         out property <int> caret-anchor <=> bridge.anchor-position-byte-offset;
         property <Point> caret-in-page;
 
+        // Terminals, below everything that is about the open file.
+        in property <bool> terminal-visible;
+        in property <length> terminal-height;
+        in property <[TabUi]> terminal-tabs;
+        in property <[RowUi]> terminal-rows;
+        in property <length> terminal-row-height: 16px;
+        in property <string> terminal-note;
+        // Whether typing goes there.
+        in property <bool> terminal-live;
+        in property <length> terminal-caret-x;
+        in property <length> terminal-caret-y;
+        // The field of the terminal does for it what the bridge does for the editor.
+        in-out property <string> terminal-page <=> shell.text;
+        out property <int> terminal-caret <=> shell.cursor-position-byte-offset;
+        property <Point> caret-in-terminal;
+
         out property <length> area-width: area.width;
         out property <length> area-height: area.height;
 
@@ -389,11 +412,23 @@ slint::slint! {
         callback results-scrolled(length);
         // A button for a command, by its name.
         callback command(string);
+        callback terminal-key(KeyEvent);
+        callback terminal-edited;
+        callback terminal-pointer(length, length, PointerEvent);
+        callback terminal-wheel(length, length, length, KeyboardModifiers);
+        // By how much the panel should become smaller.
+        callback terminal-dragged(length);
+        callback terminal-chosen(int);
+        callback terminal-closed(int);
+        // A terminal has something new.
+        callback terminal-news;
         // Work from another thread is waiting.
         callback messages;
 
         public function select(anchor: int, head: int) { bridge.set-selection-offsets(anchor, head); }
         public function focus-editor() { bridge.focus(); }
+        public function focus-terminal() { shell.focus(); }
+        public function select-terminal(at: int) { shell.set-selection-offsets(at, at); }
         public function focus-path() { path.focus(); path.select-all(); }
         public function focus-answers() { buttons.at = 0; buttons.focus(); }
         public function focus-list() { list-field.focus(); }
@@ -773,6 +808,102 @@ slint::slint! {
                     y: i * 24px;
                     line: line;
                     clicked => { root.result-clicked(i); }
+                }
+            }
+            Rectangle {
+                height: root.terminal-visible ? root.terminal-height : 0px;
+                visible: root.terminal-visible;
+                clip: true;
+                if root.terminal-visible: HorizontalLayout {
+                    y: 1px;
+                    height: 28px;
+                    padding-right: 8px;
+                    spacing: 4px;
+                    Flickable {
+                        horizontal-stretch: 1;
+                        content-width: max(self.width, root.terminal-tabs.length * 181px);
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 1px;
+                            for tab[i] in root.terminal-tabs: Tab {
+                                tab: tab;
+                                mark: Labels.terminal-bell;
+                                chosen => { root.terminal-chosen(i); }
+                                closed => { root.terminal-closed(i); }
+                            }
+                        }
+                    }
+                    PanelText { text: root.terminal-note; color: Colors.muted; }
+                    Press {
+                        y: 1px;
+                        text: Labels.terminal-new;
+                        label: Labels.terminal-new-label;
+                        clicked => { root.command("terminal.new"); }
+                    }
+                    Press {
+                        y: 1px;
+                        text: Labels.close-symbol;
+                        label: Labels.terminal-hide-label;
+                        clicked => { root.command("view.hide_terminal"); }
+                    }
+                }
+                Rectangle {
+                    y: 29px;
+                    height: parent.height - 29px;
+                    background: Colors.background;
+                    clip: true;
+                    for row[i] in root.terminal-rows: Image {
+                        x: 4px;
+                        y: 2px + i * root.terminal-row-height;
+                        width: row.source.width * 1px / root.display-scale;
+                        height: root.terminal-row-height;
+                        source: row.source;
+                        image-rendering: pixelated;
+                        accessible-role: none;
+                    }
+                    TouchArea {
+                        mouse-cursor: text;
+                        pointer-event(e) => {
+                            if e.kind == PointerEventKind.down { shell.focus(); }
+                            root.terminal-pointer(self.mouse-x - 4px, self.mouse-y - 2px, e);
+                        }
+                        scroll-event(e) => {
+                            root.terminal-wheel(self.mouse-x - 4px, self.mouse-y - 2px, e.delta-y, e.modifiers);
+                            accept
+                        }
+                    }
+                    shell := TextInput {
+                        // As small as the bridge, for the same reason.
+                        x: clamp(root.terminal-caret-x + 4px - root.caret-in-terminal.x, 0px, parent.width - 1px);
+                        y: clamp(root.terminal-caret-y + 2px - root.caret-in-terminal.y, 0px, parent.height - 1px);
+                        width: 1px;
+                        height: 1px;
+                        single-line: false;
+                        wrap: no-wrap;
+                        color: transparent;
+                        selection-background-color: transparent;
+                        selection-foreground-color: transparent;
+                        text-cursor-width: 0px;
+                        accessible-label: Labels.terminal;
+                        key-pressed(e) => {
+                            root.terminal-key(e);
+                            accept
+                        }
+                        edited => { root.terminal-edited(); }
+                        cursor-position-changed(at) => { root.caret-in-terminal = at; }
+                    }
+                }
+                // The edge shows where typing goes, and can be dragged.
+                Rectangle {
+                    y: 0;
+                    height: 1px;
+                    background: root.terminal-live ? Colors.focus : Colors.divider;
+                }
+                TouchArea {
+                    y: 0;
+                    height: 5px;
+                    mouse-cursor: ns-resize;
+                    moved => { root.terminal-dragged(self.mouse-y - self.pressed-y); }
                 }
             }
             // Placed by hand: whether the position fits must not depend on the layout.

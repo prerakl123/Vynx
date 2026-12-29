@@ -9,7 +9,9 @@
 //! and `--recovery-dir <folder>` moves only the unsaved work.
 //!
 //! `--script` runs a timed test in a real window and exits: 5 s still, 5 s of blinking,
-//! 200 key presses and 300 scroll steps, then the same keys and steps with a split. It
+//! 200 key presses and 300 scroll steps, then the same keys and steps with a split, and
+//! last a terminal that is still, one that prints without pause during 200 key presses in
+//! the editor, and the same one stopped. It
 //! never saves, never touches the clipboard, and keeps its recovery data in a
 //! temporary folder. For each part it prints CPU use, CPU time per step, the time our
 //! own code took per step, and memory. CPU and memory need Linux.
@@ -165,6 +167,7 @@ fn run(mut options: Options, began: Instant) -> Result<(), Box<dyn Error>> {
         clock: Box::new(move || began.elapsed()),
         patience: PATIENCE,
         report: Report { steps, files, drawn: None },
+        launch: if options.script { script::launch(&temporary) } else { app::Launch::default() },
     };
     let app = App::start(&ui, setup);
     app.borrow_mut().report.add(Key::StepConnect, from, began.elapsed(), false);
@@ -179,6 +182,8 @@ fn run(mut options: Options, began: Instant) -> Result<(), Box<dyn Error>> {
     let script = options.script.then(|| script::start(&app, began));
     ui.run()?;
     drop(script);
+    // What is left to do needs no window.
+    let _ = ui.hide();
     app.borrow_mut().finish();
     // The recovery thread finishes writing when the last user of it is gone.
     drop(app);

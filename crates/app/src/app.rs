@@ -8,6 +8,7 @@ mod list;
 mod place;
 mod project;
 mod setup;
+mod term;
 
 use crate::{
     commands::{self, Action},
@@ -77,6 +78,7 @@ enum Message {
     Used(Frecency),
     Looked(find::Looked),
     Found(project::Found),
+    Started(term::Started),
 }
 
 /// What the bar above the editor asks.
@@ -99,6 +101,7 @@ enum Place {
     Find,
     Replace,
     Results,
+    Terminal,
 }
 
 impl Place {
@@ -123,6 +126,7 @@ impl Place {
             Place::Find => "find",
             Place::Replace => "replace",
             Place::Results => "results",
+            Place::Terminal => "terminal",
         }
     }
 }
@@ -289,6 +293,7 @@ pub struct App {
     search: find::Search,
     results: project::Results,
     lines: LineModels,
+    panel: term::Panel,
 
     /// A second request to close this file discards its changes.
     close_again: Option<FileId>,
@@ -313,6 +318,8 @@ pub struct App {
     clicks: (Duration, u32, f32, f32),
     /// Pane and pointer position of a mouse selection.
     drag: Option<(usize, f32, f32)>,
+    /// When a selection last scrolled by itself.
+    dragged: Duration,
     timer: Timer,
     jobs: Vec<JoinHandle<()>>,
     sender: mpsc::Sender<Message>,
@@ -320,6 +327,8 @@ pub struct App {
     /// Time spent on each refresh; kept only for the timed test.
     pub timings: Option<Vec<Duration>>,
 }
+
+pub use term::Launch;
 
 pub type Shared = Rc<RefCell<App>>;
 
@@ -341,6 +350,7 @@ pub struct Setup {
     /// How long to wait for the files before the window shows without them.
     pub patience: Duration,
     pub report: Report,
+    pub launch: term::Launch,
 }
 
 /// The lines of the lists, with what they were made from.
@@ -383,6 +393,7 @@ impl App {
             clock,
             patience,
             report,
+            launch,
         } = setup;
         let (sender, receiver) = mpsc::channel();
         let mut app = Self {
@@ -422,6 +433,7 @@ impl App {
             search: find::Search::default(),
             results: project::Results::default(),
             lines,
+            panel: term::Panel::new(launch),
             close_again: None,
             page: Vec::new(),
             page_ends: (0, 0),
@@ -437,12 +449,14 @@ impl App {
             window_active: true,
             clicks: (Duration::ZERO, 0, 0.0, 0.0),
             drag: None,
+            dragged: Duration::ZERO,
             timer: Timer::default(),
             jobs: Vec::new(),
             sender,
             receiver,
             timings: None,
         };
+        app.panel.connect(ui);
         app.settle_in(ui);
         app.begin(files, patience);
         let app = Rc::new(RefCell::new(app));
@@ -491,6 +505,14 @@ impl App {
             with(&weak, |app| app.run(Place::Editor, &id));
         });
         on!(on_messages, |app| app.receive());
+        on!(on_terminal_key, |app, event| app.terminal_key(&event));
+        on!(on_terminal_edited, |app| app.terminal_edited());
+        on!(on_terminal_pointer, |app, x, y, event| app.terminal_pointer(x, y, &event));
+        on!(on_terminal_wheel, |app, x, y, by, modifiers| app.terminal_wheel(x, y, by, &modifiers));
+        on!(on_terminal_dragged, |app, by| app.drag_terminal(by));
+        on!(on_terminal_chosen, |app, n| app.terminal_tab_chosen(n as usize));
+        on!(on_terminal_closed, |app, n| app.terminal_tab_closed(n as usize));
+        on!(on_terminal_news, |app| app.tick());
 
         use slint::winit_030::{
             EventResult as Pass, WinitWindowAccessor,
@@ -599,6 +621,8 @@ impl App {
     // Input.
 
     pub fn key(&mut self, key: &str, modifiers: &KeyboardModifiers) {
+        // The keyboard is in the editor, however it came there.
+        self.set_home(false);
         // Typing always wins: whatever still moves is done now.
         self.panes.iter_mut().for_each(Pane::finish);
         if self.shortcut(Place::Editor, key, modifiers) {
@@ -616,8 +640,12 @@ impl App {
         if used || place != Place::Answers || keys::is_modifier(&event.text) {
             return used;
         }
-        // Buttons have no use for text, but the editor has.
-        self.focus_editor();
+        // Buttons have no use for text, but the editor and the terminal have.
+        self.focus_home();
+        if self.panel.home {
+            self.terminal_key(event);
+            return true;
+        }
         self.key(&event.text, &event.modifiers);
         true
     }
@@ -642,7 +670,12 @@ impl App {
         let mut command = None;
         for chord in &chords {
             pressed.push(*chord);
-            match keymap.lookup(&pressed, |name| self.context(place, name)) {
+            let is = |name: &str| self.context(place, name);
+            let found = match place {
+                Place::Terminal => keymap.lookup_in(place.name(), &pressed, is),
+                _ => keymap.lookup(&pressed, is),
+            };
+            match found {
                 Lookup::Unbound => {
                     pressed.pop();
                     continue;
@@ -680,18 +713,19 @@ impl App {
             self.refresh(Travel::Glide);
             return true;
         };
-        if place != Place::Editor && command.action.is_for_text() {
-            return false;
+        match (place, &command.action) {
+            (Place::Editor, _) => {}
+            (Place::Terminal, Action::Copy) => self.terminal_copy(),
+            (Place::Terminal, Action::Paste) => self.terminal_paste(),
+            _ if command.action.is_for_text() => return false,
+            _ => {}
+        }
+        if place == Place::Terminal && command.action.is_for_text() {
+            return true;
         }
         self.last_input = self.now();
         self.act(command.action.clone());
         true
-    }
-
-    fn focus_editor(&self) {
-        if let Some(ui) = self.ui.upgrade() {
-            ui.invoke_focus_editor();
-        }
     }
 
     fn animate(&self) -> bool {
@@ -725,6 +759,9 @@ impl App {
         if action != Action::CloseFile {
             self.close_again = None;
         }
+        if self.panel.home && action.is_for_editor() {
+            self.go_home(false);
+        }
         let mut travel = Travel::Jump;
         let follow = matches!(action, Action::Edit(_) | Action::Paste | Action::Cut);
         let before = self.work.focused().1.revision();
@@ -743,6 +780,9 @@ impl App {
                     _ => {}
                 }
             }
+            // From a list, these are about where typing goes.
+            Action::Copy if self.panel.home => self.terminal_copy(),
+            Action::Paste if self.panel.home => self.terminal_paste(),
             Action::Copy => {
                 let copied = self.work.copy();
                 self.put_on_clipboard(copied);
@@ -815,6 +855,13 @@ impl App {
             Action::OpenSettings => self.open_path(self.paths.settings(), None),
             Action::OpenKeys => self.open_path(self.paths.keys(), None),
             Action::Trust(trusted) => self.trust(trusted),
+            Action::Terminal => self.toggle_terminal(),
+            Action::Editor => self.go_home(false),
+            Action::HideTerminal => self.hide_terminal(),
+            Action::NewTerminal => self.new_terminal(),
+            Action::CloseTerminal => self.close_shown_terminal(),
+            Action::NextTerminal(step) => self.next_terminal(step),
+            Action::ScrollTerminal(scroll) => self.scroll_terminal(scroll),
             Action::About => {
                 if let Some(ui) = self.ui.upgrade() {
                     ui.set_about_visible(!ui.get_about_visible());
@@ -842,6 +889,10 @@ impl App {
         self.window_active = active;
         self.last_input = self.now();
         self.focus_changed(active);
+        self.tell_focus();
+        if let Some(ui) = self.ui.upgrade() {
+            self.refresh_terminal(&ui);
+        }
         self.tick();
     }
 
@@ -876,6 +927,7 @@ impl App {
             return;
         }
         let Some(id) = self.panes.get(pane).map(|p| p.id) else { return };
+        self.set_home(false);
         // Whatever was open for a choice is not wanted any more.
         self.close_list();
         self.asked = false;

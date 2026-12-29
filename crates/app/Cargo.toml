@@ -9,6 +9,7 @@ description = "The editor window"
 cosmic-text = "0.19"
 editor-search = { path = "../search" }
 editor-settings = { path = "../settings" }
+editor-terminal = { path = "../terminal" }
 editor-text = { path = "../text" }
 editor-view = { path = "../editor" }
 # Only the CPU renderer. `unstable-winit-030` shows unfinished input-method text.

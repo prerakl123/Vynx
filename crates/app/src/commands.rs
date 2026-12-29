@@ -1,6 +1,7 @@
 //! Every command by name. Shortcuts, the palette and the window all use this one list.
 
 use crate::strings::Key;
+use editor_terminal::Scroll;
 use editor_view::{Axis, Command as Edit, Motion};
 
 #[derive(Clone, PartialEq, Debug)]
@@ -55,6 +56,16 @@ pub enum Action {
     FocusQuestion,
     CloseQuestion,
 
+    /// Shows the terminal and goes there, or hides it.
+    Terminal,
+    /// Goes back to the text and leaves the terminal open.
+    Editor,
+    HideTerminal,
+    NewTerminal,
+    CloseTerminal,
+    NextTerminal(isize),
+    ScrollTerminal(Scroll),
+
     OpenSettings,
     OpenKeys,
     Trust(bool),
@@ -64,6 +75,16 @@ impl Action {
     /// Text fields do these by themselves.
     pub fn is_for_text(&self) -> bool {
         matches!(self, Action::Edit(_) | Action::Copy | Action::Cut | Action::Paste)
+    }
+
+    /// Whether it is about the open files, so the keyboard goes to them afterwards even
+    /// if it came from the terminal.
+    pub fn is_for_editor(&self) -> bool {
+        use Action::*;
+        let edits = matches!(self, Edit(_) | Cut | NewFile | OpenFile | SaveAs | CloseFile | ReopenFile);
+        let moves = matches!(self, NextFile(_) | Split(_) | ClosePane | NextPane(_) | Report | GoToLine);
+        let looks = matches!(self, Find | Replace | FindNext | FindPrevious | ReplaceOne | ReplaceAll);
+        edits || moves || looks || matches!(self, FindInProject | OpenSettings | OpenKeys)
     }
 }
 
@@ -173,6 +194,17 @@ pub static COMMANDS: &[Command] = &[
     new("view.zoom_in", Key::DoZoomIn, Action::Zoom(1)),
     new("view.zoom_out", Key::DoZoomOut, Action::Zoom(-1)),
     new("view.zoom_reset", Key::DoZoomReset, Action::Zoom(0)),
+    new("view.terminal", Key::DoTerminal, Action::Terminal),
+    new("view.editor", Key::DoEditor, Action::Editor),
+    new("view.hide_terminal", Key::DoHideTerminal, Action::HideTerminal),
+    new("terminal.new", Key::DoNewTerminal, Action::NewTerminal),
+    new("terminal.close", Key::DoCloseTerminal, Action::CloseTerminal),
+    new("terminal.next", Key::DoNextTerminal, Action::NextTerminal(1)),
+    new("terminal.previous", Key::DoPreviousTerminal, Action::NextTerminal(-1)),
+    new("terminal.page_up", Key::DoTerminalPageUp, Action::ScrollTerminal(Scroll::PageUp)),
+    new("terminal.page_down", Key::DoTerminalPageDown, Action::ScrollTerminal(Scroll::PageDown)),
+    new("terminal.top", Key::DoTerminalTop, Action::ScrollTerminal(Scroll::Top)),
+    new("terminal.bottom", Key::DoTerminalBottom, Action::ScrollTerminal(Scroll::Bottom)),
     new("settings.open", Key::DoSettings, Action::OpenSettings),
     new("settings.files", Key::DoConfigFiles, Action::ConfigFiles),
     new("settings.problems", Key::DoProblems, Action::Problems),
@@ -210,7 +242,7 @@ mod tests {
             assert!(COMMANDS[..n].iter().all(|other| other.id != c.id), "{}", c.id);
         }
         // These come with later milestones. A misspelt name would show up here.
-        const LATER: [&str; 15] = [
+        const LATER: [&str; 14] = [
             "completion.accept",
             "completion.close",
             "completion.show",
@@ -225,7 +257,6 @@ mod tests {
             "symbol.rename",
             "view.bottom_panel",
             "view.side_panel",
-            "view.terminal",
         ];
         for platform in [Platform::Linux, Platform::Windows, Platform::Mac] {
             let map = Keymap::load(platform, &KeymapSources::default());

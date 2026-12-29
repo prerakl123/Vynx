@@ -2,7 +2,10 @@
 //!
 //! All sizes here are in real pixels, so text stays sharp on scaled displays.
 
+mod cells;
+
 use crate::theme::{Color, Theme};
+pub use cells::{Grid, RowLook};
 use cosmic_text::{
     Attrs, AttrsOwned, Buffer, CacheKey, Family, FeatureTag, FontFeatures, FontSystem, Metrics, Shaping,
     SwashCache, SwashContent, Wrap,
@@ -50,6 +53,7 @@ pub struct Painter {
     pub line: u32,
     /// Width of one column.
     pub column: f32,
+    pub grid: Grid,
 }
 
 /// A line ready to be drawn and measured.
@@ -104,6 +108,7 @@ impl Painter {
             version: 0,
             line: 1,
             column: 1.0,
+            grid: Grid::default(),
         };
         painter.measure();
         painter
@@ -151,6 +156,7 @@ impl Painter {
         let digits = self.shape("0000000000");
         self.column = (width(&digits) / 10.0).max(1.0);
         self.version += 1;
+        self.measure_grid();
     }
 
     fn shape(&mut self, text: &str) -> Buffer {
@@ -228,11 +234,6 @@ impl Painter {
 
     /// Draws glyphs from `x`, but nothing left of `edge`.
     fn glyphs(&mut self, canvas: &mut Canvas, buffer: &Buffer, x: f32, edge: i32, color: Color) {
-        // Chinese or Japanese files can use thousands of glyphs; start over at about 10 MB.
-        if self.seen.len() > 20_000 {
-            self.glyphs = SwashCache::new();
-            self.seen.clear();
-        }
         for run in buffer.layout_runs() {
             for g in run.glyphs {
                 // Fonts draw a box for tabs.
@@ -241,14 +242,23 @@ impl Painter {
                     continue;
                 }
                 let place = g.physical((x, run.line_y.round()), 1.0);
-                self.seen.insert(place.cache_key);
-                let Some(image) = self.glyphs.get_image(&mut self.fonts, place.cache_key) else { continue };
-                let left = place.x + image.placement.left;
-                let top = place.y - image.placement.top;
-                let color = (image.content == SwashContent::Mask).then_some(color);
-                canvas.glyph(left, top, image.placement.width as usize, &image.data, edge, color);
+                self.glyph(canvas, place.cache_key, place.x, place.y, edge, color);
             }
         }
+    }
+
+    /// Draws one glyph with its origin at `x` and `y`.
+    fn glyph(&mut self, canvas: &mut Canvas, key: CacheKey, x: i32, y: i32, edge: i32, color: Color) {
+        // Chinese or Japanese files can use thousands of glyphs; start over at about 10 MB.
+        if self.seen.len() > 20_000 {
+            self.glyphs = SwashCache::new();
+            self.seen.clear();
+        }
+        self.seen.insert(key);
+        let Some(image) = self.glyphs.get_image(&mut self.fonts, key) else { return };
+        let (left, top) = (x + image.placement.left, y - image.placement.top);
+        let color = (image.content == SwashContent::Mask).then_some(color);
+        canvas.glyph(left, top, image.placement.width as usize, &image.data, edge, color);
     }
 }
 
@@ -385,14 +395,14 @@ impl Canvas {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use editor_text::{Document, Edit, EditKind, Recovery};
     use editor_view::Workspace;
 
     const WIDE: Columns = Columns { width: 1200, text: 60, left: 0.0 };
 
-    fn painter() -> Painter {
+    pub fn painter() -> Painter {
         let theme = editor_settings::Theme::load("dark", None, None).theme;
         let style = Style { font: "monospace".into(), size: 14.0, line_height: 1.4, tab: 4 };
         Painter::new(FontSystem::new(), Arc::new((&theme).into()), style)

@@ -183,6 +183,29 @@ fn closing_during_a_flood_does_not_block() {
 }
 
 #[test]
+fn a_terminal_that_is_not_watched_only_reports_events() {
+    let flood = if cfg!(windows) {
+        "set /p x=ready& for /l %i in (1,1,2000) do @echo line %i& title mine& set /p y=done"
+    } else {
+        "printf ready; read x; yes line | head -c 2000000; printf '\\033]2;mine\\007done'; read y"
+    };
+    let mut s = start(flood);
+    s.expect("ready");
+    while s.woken.recv_timeout(Duration::from_millis(300)).is_ok() {
+        s.terminal.update(&mut s.snapshot);
+    }
+    s.terminal.watch(false);
+    s.terminal.key(Key::Enter, Mods::NONE).unwrap();
+    assert!(s.woken.recv_timeout(LIMIT).is_ok());
+    let title = || s.terminal.screen().title();
+    assert!(title().is_some_and(|t| t.contains("mine")), "woken for the title and not before");
+    assert!(s.terminal.events().contains(&Event::TitleChanged));
+    s.terminal.watch(true);
+    s.expect("done");
+    s.close();
+}
+
+#[test]
 fn nothing_happens_while_idle() {
     let script = if cfg!(windows) { "set /p x=ready" } else { "printf ready; read x" };
     let mut s = start(script);
@@ -215,6 +238,22 @@ mod unix {
         assert_eq!(pids[0], s.terminal.process_id().to_string());
         assert!(pids.iter().all(|p| running(p)), "{pids:?}");
         s.close();
+        assert!(!pids.iter().any(|p| running(p)), "{pids:?}");
+    }
+
+    #[test]
+    fn a_hurried_close_is_quick_and_leaves_nothing() {
+        let mut s = start("trap '' HUP; set -m; sleep 600 & echo pids $$ $! end; while :; do sleep 1; done");
+        s.expect("end");
+        let pids: Vec<String> = s.text().split_whitespace().skip(1).take(2).map(String::from).collect();
+        assert!(pids.iter().all(|p| running(p)), "{pids:?}");
+        let started = Instant::now();
+        let closing = s.terminal.close();
+        assert!(!closing.is_done());
+        closing.hurry();
+        assert!(closing.wait(LIMIT));
+        // The usual patience is a second; the margin is for busy build machines.
+        assert!(started.elapsed() < Duration::from_millis(900), "{:?}", started.elapsed());
         assert!(!pids.iter().any(|p| running(p)), "{pids:?}");
     }
 

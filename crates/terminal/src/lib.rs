@@ -8,6 +8,7 @@
 
 mod filter;
 mod input;
+mod pace;
 mod pty;
 mod screen;
 mod snapshot;

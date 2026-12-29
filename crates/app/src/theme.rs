@@ -29,6 +29,8 @@ pub struct Theme {
     pub accent: Color,
     pub divider: Color,
     pub focus: Color,
+    /// The 16 colours that programs in the terminal choose from.
+    pub terminal: [Color; 16],
 }
 
 impl From<&Named> for Theme {
@@ -60,6 +62,27 @@ impl From<&Named> for Theme {
             accent: color(Token::TextAccent),
             divider: color(Token::BorderDefault),
             focus: color(Token::BorderFocus),
+            terminal: TERMINAL.map(color),
         }
     }
 }
+
+/// In the order of their numbers.
+const TERMINAL: [Token; 16] = [
+    Token::TerminalBlack,
+    Token::TerminalRed,
+    Token::TerminalGreen,
+    Token::TerminalYellow,
+    Token::TerminalBlue,
+    Token::TerminalMagenta,
+    Token::TerminalCyan,
+    Token::TerminalWhite,
+    Token::TerminalBrightBlack,
+    Token::TerminalBrightRed,
+    Token::TerminalBrightGreen,
+    Token::TerminalBrightYellow,
+    Token::TerminalBrightBlue,
+    Token::TerminalBrightMagenta,
+    Token::TerminalBrightCyan,
+    Token::TerminalBrightWhite,
+];

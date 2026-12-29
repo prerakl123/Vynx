@@ -41,3 +41,23 @@ constant = "#97330f"
 operator = "#3d4452"
 punctuation = "#434a58"
 attribute = "#684800"
+
+# Programs in the terminal choose from these. All of them can be read on the light
+# background, so even white is dark here, as programs mean it for text.
+[colors.terminal]
+black = "#1c2028"
+red = "#b3202f"
+green = "#1e6f3a"
+yellow = "#825400"
+blue = "#1a55b8"
+magenta = "#85309c"
+cyan = "#00636e"
+white = "#5a6170"
+bright_black = "#646b7a"
+bright_red = "#c42b38"
+bright_green = "#23783f"
+bright_yellow = "#8c5b00"
+bright_blue = "#2563cc"
+bright_magenta = "#9440ab"
+bright_cyan = "#006d79"
+bright_white = "#434a58"

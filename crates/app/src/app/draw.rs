@@ -28,7 +28,7 @@ use std::{
 /// Search results drawn in one pane.
 const MARKS: usize = 5000;
 
-fn hash(value: impl Hash) -> u64 {
+pub(super) fn hash(value: impl Hash) -> u64 {
     let mut hasher = DefaultHasher::new();
     value.hash(&mut hasher);
     hasher.finish()
@@ -53,7 +53,7 @@ fn stretch(cursor: &mut CursorUi, dx: f32, dy: f32) {
 }
 
 /// Changes only what differs, so that only that is drawn again.
-fn update<T: Clone + PartialEq + 'static>(model: &VecModel<T>, new: Vec<T>) {
+pub(super) fn update<T: Clone + PartialEq + 'static>(model: &VecModel<T>, new: Vec<T>) {
     while model.row_count() > new.len() {
         model.remove(model.row_count() - 1);
     }
@@ -81,6 +81,7 @@ impl App {
         self.sync_page_if_time(&ui);
         self.draw_panels(&ui);
         self.draw_search(&ui);
+        self.refresh_terminal(&ui);
         if self.search.open == Some(Mode::Project) {
             self.draw_results();
         }
@@ -93,7 +94,12 @@ impl App {
     /// Only what moves by itself: scrolling, the cursor and its blinking.
     pub(super) fn tick(&mut self) {
         let Some(ui) = self.ui.upgrade() else { return };
-        if self.drag_outside() {
+        if self.panel.outside() && self.drag_wait(self.now()).is_zero() {
+            self.dragged = self.now();
+            self.select_on();
+        }
+        if self.drag_outside() && self.drag_wait(self.now()).is_zero() {
+            self.dragged = self.now();
             self.drag_on();
             return self.refresh(Travel::Jump);
         }
@@ -107,6 +113,7 @@ impl App {
         }
         self.draw_cursors(&ui);
         self.sync_page_if_time(&ui);
+        self.terminal_tick(&ui);
         if self.count_wait(now) == Some(Duration::ZERO) {
             self.look(Goal::Count);
         }
@@ -117,24 +124,30 @@ impl App {
         self.schedule(&ui);
     }
 
+    /// Time until a selection scrolls on. Counted, because output of a terminal can come more
+    /// often than this and starts the timer anew.
+    fn drag_wait(&self, now: Duration) -> Duration {
+        (self.dragged + DRAG_SCROLL).saturating_sub(now)
+    }
+
     /// Sets the blink and starts the timer for the next change, if there will be one.
     pub(super) fn schedule(&mut self, ui: &Shell) {
         let now = self.now();
-        let blinks = self.animate() && self.applied.prefs.blink && self.window_active;
+        let blinks = self.animate() && self.applied.prefs.blink && self.window_active && !self.panel.home;
         let idle = now.saturating_sub(self.last_input);
         ui.set_blink(if blinks { blink(idle) } else { 1.0 });
         let moving = self.panes.iter().any(|p| !p.finished(now));
         let next = if moving {
             Some(FRAME)
-        } else if self.drag_outside() {
-            Some(DRAG_SCROLL)
+        } else if self.drag_outside() || self.panel.outside() {
+            Some(self.drag_wait(now))
         } else if blinks {
             next_blink(idle)
         } else {
             None
         };
         let page = (self.page_due && self.compose.is_empty()).then(|| self.page_wait(now));
-        let waits = [next, page, self.count_wait(now), self.autosave_wait(now)];
+        let waits = [next, page, self.count_wait(now), self.autosave_wait(now), self.panel.wait(now)];
         match waits.into_iter().flatten().min() {
             Some(wait) => {
                 self.timer.set_interval(wait);
@@ -150,8 +163,11 @@ impl App {
             self.scale = scale;
             self.painter.set_scale(scale);
         }
-        let rows = (ui.get_window_height() * 0.4 / 24.0) as usize;
-        self.results.rows = rows.clamp(3, 16);
+        // Together with a terminal, both must leave something for the text.
+        let (part, most) = if self.panel.is_open() { (0.25, 8) } else { (0.4, 16) };
+        let rows = (ui.get_window_height() * part / 24.0) as usize;
+        self.results.rows = rows.clamp(3, most);
+        self.arrange_terminal(ui);
         let area = Rect { x: 0.0, y: 0.0, width: ui.get_area_width(), height: ui.get_area_height() };
         let (rects, dividers) = self.work.layout().arrange(area, DIVIDER);
         let line = self.painter.line as f32;
@@ -415,7 +431,7 @@ impl App {
         }
         for pane in &self.panes {
             let Some((_, _, view)) = self.work.pane(pane.id) else { continue };
-            let live = pane.id == self.work.focus();
+            let live = pane.id == self.work.focus() && !self.panel.home;
             let top = pane.top.position(now);
             let main = view.main();
             let (style, border) = (self.applied.prefs.cursor, self.applied.prefs.cursor_width);

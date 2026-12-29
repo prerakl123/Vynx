@@ -214,6 +214,11 @@ impl When {
         self.0.is_empty() || self.0.iter().any(|all| all.iter().all(|(wanted, name)| is(name) == *wanted))
     }
 
+    /// Whether it asks for this name to hold, at least in one alternative.
+    fn names(&self, name: &str) -> bool {
+        self.0.iter().flatten().any(|(wanted, n)| *wanted && n == name)
+    }
+
     /// False only when the two can never hold together.
     fn overlaps(&self, other: &When) -> bool {
         self.0.is_empty()
@@ -519,12 +524,22 @@ impl Keymap {
 
     /// What the keys pressed so far mean, given which contexts are active.
     pub fn lookup(&self, pressed: &[Chord], is: impl Fn(&str) -> bool) -> Lookup<'_> {
+        self.find(pressed, |when| when.holds(&is))
+    }
+
+    /// The same for a place that wants most keys for itself, such as a terminal: only
+    /// bindings whose condition names it count.
+    pub fn lookup_in(&self, place: &str, pressed: &[Chord], is: impl Fn(&str) -> bool) -> Lookup<'_> {
+        self.find(pressed, |when| when.names(place) && when.holds(&is))
+    }
+
+    fn find(&self, pressed: &[Chord], counts: impl Fn(&When) -> bool) -> Lookup<'_> {
         let Some(indices) = pressed.first().and_then(|c| self.first.get(c)) else { return Lookup::Unbound };
         let mut exact = None;
         let mut longer = Vec::new();
         for &i in indices {
             let b = &self.bindings[i];
-            if b.keys.starts_with(pressed) && b.when.holds(&is) {
+            if b.keys.starts_with(pressed) && counts(&b.when) {
                 if b.keys.len() == pressed.len() {
                     exact = Some(i);
                 } else {

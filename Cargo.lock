@@ -1106,6 +1106,7 @@ dependencies = [
  "cosmic-text",
  "editor-search",
  "editor-settings",
+ "editor-terminal",
  "editor-text",
  "editor-view",
  "objc2 0.6.5",
