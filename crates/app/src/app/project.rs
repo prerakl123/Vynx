@@ -71,13 +71,23 @@ impl Results {
         }
     }
 
+    /// `new` must be in the order of the paths.
     fn add(&mut self, new: Vec<FileMatches>) {
         let chosen = self.lines.get(self.chosen).filter(|_| self.pinned);
         let chosen = chosen.map(|(file, line)| (self.files[*file].path.clone(), *line));
-        for file in new {
-            match self.files.binary_search_by(|f| f.path.cmp(&file.path)) {
-                Ok(n) => self.files[n].lines.extend(file.lines),
-                Err(n) => self.files.insert(n, file),
+        // Both are in order, so one pass is enough even for thousands of files.
+        let mut old = std::mem::take(&mut self.files).into_iter().peekable();
+        let mut new = new.into_iter().peekable();
+        loop {
+            let first = match (old.peek(), new.peek()) {
+                (Some(a), Some(b)) if a.path <= b.path => old.next(),
+                (Some(_), None) => old.next(),
+                _ => new.next(),
+            };
+            let Some(file) = first else { break };
+            match self.files.last_mut() {
+                Some(last) if last.path == file.path => last.lines.extend(file.lines),
+                _ => self.files.push(file),
             }
         }
         self.lines.clear();
@@ -130,19 +140,24 @@ impl App {
             send(Step::Pattern(Some(pattern.clone())));
             let options = Options { limit: MOST, ..Options::default() };
             let (mut found, mut last) = (Vec::new(), None::<Instant>);
+            let send_found = |found: &mut Vec<FileMatches>| {
+                let mut found = std::mem::take(found);
+                found.sort_by(|a, b| a.path.cmp(&b.path));
+                send(Step::Some(found));
+            };
             let end = search_files(&root, &pattern, &options, &open, &cancel, |batch| {
                 if let Batch::Found(new) = batch {
                     found.extend(new);
                 }
                 // The first ones at once.
                 if !found.is_empty() && last.is_none_or(|l| l.elapsed() > REPORT) {
-                    send(Step::Some(std::mem::take(&mut found)));
+                    send_found(&mut found);
                     last = Some(Instant::now());
                 }
                 ControlFlow::Continue(())
             });
             if !found.is_empty() {
-                send(Step::Some(found));
+                send_found(&mut found);
             }
             send(Step::End(end));
         });

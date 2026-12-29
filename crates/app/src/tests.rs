@@ -1098,3 +1098,39 @@ fn keys_still_arrive_after_a_jump() {
     let text = test.text();
     assert!(text.starts_with("xline") && text.ends_with("\ny"));
 }
+
+/// Run it by name with `--release -- --ignored --nocapture` to see how long the interface
+/// is kept waiting. It needs a while to make its files.
+#[test]
+#[ignore]
+fn a_huge_project_never_blocks_typing() {
+    let names: Vec<String> = (0..100_000).map(|n| format!("src/part{}/file{n}.rs", n / 500)).collect();
+    let files: Vec<(&str, &str)> = names.iter().map(|n| (n.as_str(), "let value = 1;\n")).collect();
+    let mut test = Test::project(&files, "");
+    let mut worst = Duration::ZERO;
+    let mut wait_for = |test: &mut Test, what: &str, done: &dyn Fn(&Test) -> bool| {
+        let (start, mut most) = (Instant::now(), Duration::ZERO);
+        while !done(test) {
+            let step = Instant::now();
+            test.app.borrow_mut().receive();
+            test.draw();
+            most = most.max(step.elapsed());
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        println!("{what}: {:?}, at most {most:?} at once", start.elapsed());
+        worst = worst.max(most);
+    };
+    test.held(Key::Control, "p");
+    wait_for(&mut test, "first names", &|t| !t.list().is_empty());
+    wait_for(&mut test, "all names", &|t| t.ui.get_list_note() == "100000 files");
+    for key in ["f", "9", "9", "9"] {
+        let start = Instant::now();
+        test.typed(key);
+        println!("key {key}: {:?}", start.elapsed());
+    }
+    wait_for(&mut test, "file999 found", &|t| t.list().first().is_some_and(|l| l.contains("999")));
+    test.key(Key::Escape).held_two(Key::Control, Key::Shift, "F").typed("value");
+    wait_for(&mut test, "text found", &|t| t.ui.get_find_note().contains("first 10000 matches"));
+    println!("longest time in the interface: {worst:?}");
+    assert!(worst < Duration::from_millis(33));
+}
