@@ -97,16 +97,15 @@ fn secrets_are_withheld_and_said_to_be() {
         let edit = json!({"path": path, "identity": "0-00000000", "edits": []});
         assert_eq!(call(&engine, "edit", edit), Err(Code::Withheld), "{path}");
     }
-    fs::remove_file(project.root.join("notes.txt")).unwrap();
     // Whether a secret matches must not show: the answer is the same for any pattern.
     for pattern in ["hunter2", "nowhere"] {
         let found = call(&engine, "search", json!({"pattern": pattern, "hidden": true})).unwrap();
         assert_eq!((&found["count"], &found["matches"]), (&json!(0), &json!([])), "{found}");
-        assert_eq!(found["withheld"], json!({"count": 2, "paths": [".env", "deploy"]}));
+        assert_eq!(found["withheld"], json!({"count": 3, "paths": [".env", "deploy", "notes.txt"]}));
     }
     let replace = json!({"pattern": "hunter2", "replacement": "x", "hidden": true, "write": true});
     let done = call(&engine, "replace", replace).unwrap();
-    assert_eq!((&done["replacements"], &done["withheld"]["count"]), (&json!(0), &json!(2)));
+    assert_eq!((&done["replacements"], &done["withheld"]["count"]), (&json!(0), &json!(3)));
     assert_eq!(project.read(".env"), SECRET);
     let inside = call(&engine, "search", json!({"pattern": "token", "folder": ".git"})).unwrap();
     assert_eq!((&inside["count"], &inside["withheld"]["paths"]), (&json!(0), &json!([".git/config"])));
@@ -114,7 +113,7 @@ fn secrets_are_withheld_and_said_to_be() {
     let open = Engine::new(Config { allow_secrets: true, ..project.config() }).unwrap();
     assert_eq!(call(&open, "read", json!({"path": ".env"})).unwrap()["content"], SECRET);
     let found = call(&open, "search", json!({"pattern": "hunter2", "hidden": true})).unwrap();
-    assert_eq!((&found["count"], &found["withheld"]["count"]), (&json!(2), &json!(0)));
+    assert_eq!((&found["count"], &found["withheld"]["count"]), (&json!(3), &json!(0)));
 }
 
 #[test]

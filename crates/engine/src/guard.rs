@@ -124,12 +124,13 @@ pub(crate) fn secret_start(start: &[u8]) -> bool {
     line.starts_with(b"-----BEGIN") && memchr::memmem::find(line, b"PRIVATE KEY").is_some()
 }
 
-/// The test used by searches, which only open files whose names say nothing.
+/// The test used by searches. Reading the start of every file costs a little time, but
+/// a key saved under an ordinary name must not show up in results.
 pub(crate) fn secret_file(full: &Path, relative: &Path) -> bool {
     if secret_name(relative) {
         return true;
     }
-    if relative.extension().is_some() || !fs::metadata(full).is_ok_and(|m| m.is_file()) {
+    if !fs::metadata(full).is_ok_and(|m| m.is_file()) {
         return false;
     }
     let mut start = Vec::new();
