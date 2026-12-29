@@ -8,9 +8,10 @@ search-project,568312648,measured on the real disk instead of memory
 L-01,1777712,first measurement
 L-02,5649792,first measurement
 L-03,7040571,first measurement
-L-04,1814739,the default shortcuts now cover every command of the window
+L-04,2314848,now measured with the largest preset on top of the default; the default alone is 1.4% above the old count
 L-05,559861,two more colours for search results
 L-13,10650606,first measurement
+L-15,3629735,first measurement
 terminal-output,702268821,first measurement
 terminal-snapshot,57886554,first measurement
 engine-read,2584262,first measurement
