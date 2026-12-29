@@ -10,7 +10,7 @@ use crate::{
 };
 use editor_text::Result;
 use editor_view::{
-    Rect,
+    LONG_LINE, Rect,
     motion::{Glide, blink, next_blink},
 };
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgb8Pixel, SharedPixelBuffer, VecModel};
@@ -142,19 +142,45 @@ impl App {
         self.dividers = dividers;
     }
 
-    /// Some scripts are drawn wider than the columns they count as. If the cursor is
-    /// still past the edge, goes the rest of the way.
+    /// Some scripts are drawn wider or narrower than the columns they count as, above all
+    /// when their font is missing. If the cursor is still out of sight, goes the rest
+    /// of the way.
     pub(super) fn show_cursor(&mut self) {
-        let Some(pane) = self.panes.iter().find(|p| p.id == self.work.focus()) else { return };
+        // Letters can change shape at a new starting point, so look again.
+        for _ in 0..4 {
+            if !self.shift_to_cursor() {
+                break;
+            }
+        }
+    }
+
+    /// Returns whether it had to move.
+    fn shift_to_cursor(&mut self) -> bool {
+        let Some(pane) = self.panes.iter().find(|p| p.id == self.work.focus()) else { return false };
         let head = self.work.focused().2.main().head;
-        let Some((_, row)) = pane.row_of(head) else { return };
-        let Some(at) = row.line.clip.shown.to_shown(head) else { return };
+        let Some((_, row)) = pane.row_of(head) else { return false };
+        let Some(at) = row.line.clip.shown.to_shown(head) else { return false };
         let column = self.painter.column;
-        let past = row.line.cursor(at, pane.columns, column) + column - pane.columns.width as f32;
-        if past > 0.0 && pane.columns.width > 0 {
-            self.work.shift(pane.id, (past / column).ceil() as f64);
+        let x = row.line.cursor(at, pane.columns, column);
+        let past = x + column - pane.columns.width as f32;
+        let before = x < pane.columns.text as f32 - 1.0 && pane.columns.left > 0.0;
+        let hidden = (past > 0.0 || before) && pane.columns.width > 0;
+        if hidden {
+            let clip = &row.line.clip;
+            let shift = if past > 0.0 && clip.line.len() > LONG_LINE {
+                // Bytes count as columns here, so find the letter to start from.
+                let edge = pane.columns.text as f32 + past;
+                let mut starts = clip.shown.letters();
+                let start = starts.find(|&o| o >= at || row.line.cursor(o, pane.columns, column) >= edge);
+                let start = clip.shown.to_source(start.unwrap_or(at)) - clip.line.start;
+                start as f64 - pane.columns.left
+            } else {
+                (past / column).ceil() as f64
+            };
+            self.work.shift(pane.id, shift);
             self.refresh(Travel::Jump);
         }
+        hidden
     }
 
     pub(super) fn draw_rows(&mut self, n: usize, travel: Travel) -> Result<()> {
