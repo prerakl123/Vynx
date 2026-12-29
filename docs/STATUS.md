@@ -4,7 +4,7 @@ Written 2026-12-29, when work paused. Update or replace this at the next pause; 
 
 ## In one paragraph
 
-There is a working editor window with a terminal. All M1 code that does not depend on the design is on **`feature/m1-connect`** (`b6b7169`), and its tests and speed checks pass on hosted Linux, Windows and macOS. Nothing has been merged into `main`, which holds only the README and project notes. Nobody has used the window by hand for real work yet.
+There is a working editor window with a terminal. All M1 code that does not depend on the design is on **`feature/m1-connect`** (`b6b7169`), and its tests and speed checks pass on hosted Linux, Windows and macOS. Pull request 1 proposes merging it into `main`, which until then holds only the README and project notes. Nobody has used the window by hand for real work yet.
 
 ## Resume on any machine
 
@@ -36,7 +36,7 @@ Needs Git 2.29 or newer (the repository uses SHA-256) and Rust through rustup, w
 
 1. **Owner:** use the window for real work and note what feels wrong (T-034).
 2. **Owner:** accept or change the `proposed` decisions. D-048 to D-071 came from this work; it also rests on D-001, D-002, D-003, D-014 and D-015.
-3. **Owner:** say whether to open a pull request from `feature/m1-connect` into `main`. This was asked and not answered, so none was opened.
+3. **Owner:** review and merge [pull request 1](https://github.com/prerakl123/Vynx/pull/1), `feature/m1-connect` into `main`. Use a merge commit, not a squash, because the trackers refer to individual commits. Then update `README.md`, which still says there is no usable IDE.
 4. **Owner:** answer the ten design questions at the end of `docs/UI_REFERENCE.md`, first of all whether T-038 can be closed and which theme is the default.
 5. Then start the first panels from it (T-039) and the settings screen (T-013).
 6. Clean interface (T-041), and the panel format for components (T-036).
