@@ -1,9 +1,13 @@
-//! Colours, named by what they are for. A theme file will fill this in later.
+//! The colours of the window, ready to draw with. They all come from a theme file.
+
+use editor_settings::{Appearance, Theme as Named, Token};
 
 pub type Color = [u8; 3];
 
+#[derive(Clone, PartialEq, Debug)]
 pub struct Theme {
-    /// Whether buttons and fields should be dark too.
+    pub name: String,
+    /// Whether the few controls that are not ours should be dark too.
     pub dark: bool,
     pub background: Color,
     pub text: Color,
@@ -11,42 +15,51 @@ pub struct Theme {
     pub active_line: Color,
     pub active_line_number: Color,
     pub selection: Color,
+    /// Search results, and the one the cursor is at.
+    pub found: Color,
+    pub found_here: Color,
     pub cursor: Color,
     /// Marks text that an input method has not finished yet.
     pub composing: Color,
     pub panel: Color,
     pub panel_text: Color,
     pub panel_text_active: Color,
+    pub muted: Color,
+    pub raised: Color,
+    pub accent: Color,
     pub divider: Color,
-    /// Best first; the first one that is installed is used.
-    pub fonts: &'static [&'static str],
-    pub font_size: f32,
-    pub line_height: f32,
+    pub focus: Color,
 }
 
-pub const DARK: Theme = Theme {
-    dark: true,
-    background: [0x1e, 0x21, 0x27],
-    text: [0xd7, 0xda, 0xe0],
-    line_number: [0x6b, 0x72, 0x80],
-    active_line: [0x25, 0x29, 0x31],
-    active_line_number: [0xb4, 0xba, 0xc6],
-    selection: [0x2f, 0x4a, 0x73],
-    cursor: [0xff, 0xb4, 0x54],
-    composing: [0xff, 0xb4, 0x54],
-    panel: [0x16, 0x18, 0x1d],
-    panel_text: [0x9a, 0xa2, 0xb1],
-    panel_text_active: [0xe6, 0xe9, 0xef],
-    divider: [0x0d, 0x0e, 0x12],
-    fonts: &[
-        "JetBrains Mono",
-        "DejaVu Sans Mono",
-        "Cascadia Mono",
-        "Consolas",
-        "Menlo",
-        "Noto Sans Mono",
-        "Liberation Mono",
-    ],
-    font_size: 14.0,
-    line_height: 20.0,
-};
+impl From<&Named> for Theme {
+    fn from(theme: &Named) -> Self {
+        // Mixed once here, because drawing without transparency is quicker.
+        let base = editor_settings::Color { a: 255, ..theme.color(Token::SurfacePrimary) };
+        let color = |token| {
+            let c = theme.color(token).over(base);
+            [c.r, c.g, c.b]
+        };
+        Self {
+            name: theme.name.clone(),
+            dark: theme.appearance == Appearance::Dark,
+            background: color(Token::SurfacePrimary),
+            text: color(Token::TextPrimary),
+            line_number: color(Token::TextMuted),
+            active_line: color(Token::SurfaceLineHighlight),
+            active_line_number: color(Token::TextPrimary),
+            selection: color(Token::SurfaceSelection),
+            found: color(Token::SurfaceMatch),
+            found_here: color(Token::SurfaceMatchActive),
+            cursor: color(Token::CursorPrimary),
+            composing: color(Token::CursorPrimary),
+            panel: color(Token::SurfaceSecondary),
+            panel_text: color(Token::TextSecondary),
+            panel_text_active: color(Token::TextPrimary),
+            muted: color(Token::TextMuted),
+            raised: color(Token::SurfaceRaised),
+            accent: color(Token::TextAccent),
+            divider: color(Token::BorderDefault),
+            focus: color(Token::BorderFocus),
+        }
+    }
+}

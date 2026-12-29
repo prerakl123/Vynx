@@ -1,0 +1,289 @@
+//! Settings, shortcuts and theme together. A [`Config`] reads files, so after the start
+//! it only works on other threads; the window keeps the [`Applied`] result.
+
+use crate::{
+    paths::{Paths, project_settings},
+    report::{Step, Watch},
+    strings::Key,
+    theme::Theme,
+};
+use editor_settings::{
+    Context, Cost, Error, Keymap, KeymapSources, Platform, Problem, ProblemKind, Schema, Settings, Sources,
+    Theme as Named, Value,
+};
+use std::{
+    fs,
+    io::Write,
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum CursorStyle {
+    Bar,
+    Block,
+    Underline,
+    Outline,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Numbers {
+    On,
+    Off,
+    Relative,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Autosave {
+    Off,
+    AfterDelay,
+    OnFocusChange,
+}
+
+/// The settings that the window uses, looked up once.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Prefs {
+    pub font: String,
+    pub size: f32,
+    /// A multiple of the size.
+    pub line_height: f32,
+    pub tab: usize,
+    pub spaces: bool,
+    pub numbers: Numbers,
+    pub cursor: CursorStyle,
+    pub cursor_width: f32,
+    pub blink: bool,
+    pub glide: bool,
+    pub motion: bool,
+    pub autosave: Autosave,
+    pub trailing_newline: bool,
+}
+
+impl Prefs {
+    fn new(settings: &Settings) -> Self {
+        // Every one of these is declared with this type, so the fallbacks are never used.
+        let get = |id: &str| settings.get(id, Context::default());
+        let yes = |id| get(id).and_then(Value::as_bool).unwrap_or(true);
+        let number = |id| get(id).and_then(Value::as_float).unwrap_or(1.0) as f32;
+        let text = |id| get(id).and_then(Value::as_str).unwrap_or_default();
+        Self {
+            font: text("editor.font_family").into(),
+            size: number("editor.font_size"),
+            line_height: number("editor.line_height"),
+            tab: number("editor.tab_size") as usize,
+            spaces: yes("editor.insert_spaces"),
+            numbers: match text("editor.line_numbers") {
+                "off" => Numbers::Off,
+                "relative" => Numbers::Relative,
+                _ => Numbers::On,
+            },
+            cursor: match text("cursor.style") {
+                "block" => CursorStyle::Block,
+                "underline" => CursorStyle::Underline,
+                "outline" => CursorStyle::Outline,
+                _ => CursorStyle::Bar,
+            },
+            cursor_width: number("cursor.width"),
+            blink: yes("cursor.blink"),
+            glide: yes("cursor.glide"),
+            motion: yes("motion.enabled") && text("performance.preset") != "saver",
+            autosave: match text("files.autosave") {
+                "after_delay" => Autosave::AfterDelay,
+                "on_focus_change" => Autosave::OnFocusChange,
+                _ => Autosave::Off,
+            },
+            trailing_newline: yes("files.trailing_newline"),
+        }
+    }
+}
+
+/// What the window needs from the files.
+#[derive(Clone)]
+pub struct Applied {
+    pub prefs: Prefs,
+    pub keymap: Arc<Keymap>,
+    pub theme: Arc<Theme>,
+    pub problems: Arc<Vec<Problem>>,
+    /// The project wants something that it may only do once trusted.
+    pub wants_trust: bool,
+    /// The names of all themes.
+    pub themes: Arc<Vec<String>>,
+    /// Settings files that do not exist yet.
+    pub missing: Vec<PathBuf>,
+}
+
+pub enum Change {
+    /// The files may have changed.
+    Reload,
+    Set(&'static str, Value),
+    Trust(bool),
+}
+
+pub struct Config {
+    paths: Paths,
+    project: Option<PathBuf>,
+    settings: Settings,
+    keymap: Arc<Keymap>,
+    theme: Arc<Theme>,
+    theme_problems: Vec<Problem>,
+    trusted: bool,
+}
+
+impl Config {
+    pub fn load(paths: Paths, project: Option<PathBuf>, watch: Watch) -> (Self, Vec<Step>, Vec<Cost>) {
+        let mut steps = Vec::with_capacity(3);
+        let mut files = Vec::with_capacity(8);
+        let trusted = project.as_deref().is_some_and(|p| is_trusted(&paths, p));
+        let settings = watch.step(&mut steps, Key::StepSettings, true, || {
+            let sources = Sources {
+                user: Some(paths.settings()),
+                machine: Some(paths.machine()),
+                project: project.as_deref().map(project_settings),
+                cache: Some(paths.settings_cache(project.as_deref())),
+                ..Sources::default()
+            };
+            Settings::load(Schema::builtin(), sources, trusted)
+        });
+        files.extend(settings.costs());
+        let keymap = watch.step(&mut steps, Key::StepKeymap, true, || keymap(&paths));
+        files.extend_from_slice(keymap.costs());
+        let theme = watch.step(&mut steps, Key::StepTheme, true, || {
+            let name = theme_name(&settings);
+            Named::load(&name, Some(&paths.themes()), Some(&paths.theme_cache()))
+        });
+        files.extend(theme.costs);
+        let config = Self {
+            settings,
+            keymap: Arc::new(keymap),
+            theme: Arc::new((&theme.theme).into()),
+            theme_problems: theme.problems,
+            paths,
+            project,
+            trusted,
+        };
+        (config, steps, files)
+    }
+
+    #[cfg(test)]
+    pub fn text(&self, id: &str) -> String {
+        self.settings.get(id, Context::default()).and_then(Value::as_str).unwrap_or_default().into()
+    }
+
+    /// Looks for theme files, so it is as slow as the rest.
+    pub fn applied(&self) -> Applied {
+        let mut problems = self.settings.problems();
+        let wants_trust = problems.iter().any(|p| p.kind == ProblemKind::NeedsTrust);
+        // That one is a question, not a mistake.
+        problems.retain(|p| p.kind != ProblemKind::NeedsTrust);
+        problems.extend(self.keymap.problems().iter().cloned());
+        problems.extend(self.theme_problems.iter().cloned());
+        let missing = self.settings.costs().chain(self.keymap.costs().iter().cloned());
+        let missing = missing.filter(|c| !c.exists).map(|c| c.file).collect();
+        Applied {
+            prefs: Prefs::new(&self.settings),
+            keymap: self.keymap.clone(),
+            theme: self.theme.clone(),
+            problems: Arc::new(problems),
+            wants_trust,
+            themes: Arc::new(theme_names(&self.paths)),
+            missing,
+        }
+    }
+
+    /// Slow: it writes and reads files.
+    pub fn change(&mut self, change: Change) -> Result<(), Error> {
+        match change {
+            Change::Set(id, value) => {
+                self.settings.set(id, Some(value), None)?;
+                // Nothing else can have changed the theme file, so look only at the name.
+                if self.theme.name != theme_name(&self.settings) {
+                    self.load_theme();
+                }
+            }
+            Change::Trust(trusted) => {
+                let Some(project) = &self.project else { return Ok(()) };
+                set_trusted(&self.paths, project, trusted).map_err(Error::Io)?;
+                self.trusted = trusted;
+                self.settings.set_trusted(trusted);
+            }
+            Change::Reload => {
+                self.settings.reload();
+                let keymap = keymap(&self.paths);
+                if keymap.bindings() != self.keymap.bindings() || keymap.problems() != self.keymap.problems()
+                {
+                    self.keymap = Arc::new(keymap);
+                }
+                self.load_theme();
+            }
+        }
+        Ok(())
+    }
+
+    fn load_theme(&mut self) {
+        let loaded = load_theme(&self.paths, &theme_name(&self.settings));
+        if loaded.0 != *self.theme {
+            self.theme = Arc::new(loaded.0);
+        }
+        self.theme_problems = loaded.1;
+    }
+}
+
+fn theme_name(settings: &Settings) -> String {
+    let name = settings.get("appearance.theme", Context::default()).and_then(Value::as_str);
+    name.unwrap_or_default().to_owned()
+}
+
+pub fn load_theme(paths: &Paths, name: &str) -> (Theme, Vec<Problem>) {
+    let loaded = Named::load(name, Some(&paths.themes()), Some(&paths.theme_cache()));
+    ((&loaded.theme).into(), loaded.problems)
+}
+
+fn keymap(paths: &Paths) -> Keymap {
+    let sources = KeymapSources { preset: None, user: Some(paths.keys()), cache: Some(paths.keys_cache()) };
+    Keymap::load(Platform::current(), &sources)
+}
+
+/// The names of all themes: the built-in ones, then the user's own.
+fn theme_names(paths: &Paths) -> Vec<String> {
+    let mut names: Vec<String> = Named::builtin_names().map(str::to_owned).collect();
+    let files = fs::read_dir(paths.themes()).into_iter().flatten().flatten();
+    let mut own: Vec<String> = files
+        .filter_map(|f| f.file_name().to_str()?.strip_suffix(".toml").map(str::to_owned))
+        .filter(|name| !names.contains(name))
+        .collect();
+    own.sort();
+    names.append(&mut own);
+    names
+}
+
+// Trusted projects are lines in a file of our own. Anything odd means not trusted.
+
+fn is_trusted(paths: &Paths, project: &Path) -> bool {
+    let Some(name) = project.to_str().filter(|n| !n.contains('\n')) else { return false };
+    fs::read_to_string(paths.trusted()).is_ok_and(|all| all.lines().any(|line| line == name))
+}
+
+fn set_trusted(paths: &Paths, project: &Path, trusted: bool) -> std::io::Result<()> {
+    let name = project.to_str().filter(|n| !n.contains('\n'));
+    let name = name.ok_or_else(|| std::io::Error::from(std::io::ErrorKind::InvalidFilename))?;
+    let old = match fs::read_to_string(paths.trusted()) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        old => old.unwrap_or_default(),
+    };
+    let mut lines: Vec<&str> = old.lines().filter(|line| *line != name).collect();
+    if trusted {
+        lines.push(name);
+    }
+    lines.push("");
+    write_whole(&paths.trusted(), &lines.join("\n"))
+}
+
+/// Replaces a file in one step, so that nobody ever reads half of it.
+pub fn write_whole(path: &Path, text: &str) -> std::io::Result<()> {
+    let folder = path.parent().unwrap_or(Path::new("."));
+    fs::create_dir_all(folder)?;
+    let mut file = tempfile::NamedTempFile::new_in(folder)?;
+    file.write_all(text.as_bytes())?;
+    file.persist(path)?;
+    Ok(())
+}

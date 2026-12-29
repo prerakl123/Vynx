@@ -2,7 +2,7 @@
 //! holds a copy of the visible text.
 
 use super::{App, Travel};
-use crate::{keymap::Action, ui::Shell};
+use crate::{commands::Action, ui::Shell};
 use editor_view::{Command, Shown};
 use std::time::Duration;
 

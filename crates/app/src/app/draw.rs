@@ -1,13 +1,18 @@
 //! Turns the workspace into rows of pixels, cursors and labels, touching only what
 //! changed.
 
-use super::{App, DIVIDER, DRAG_SCROLL, FRAME, Pane, Row, Travel};
+use super::{
+    App, DIVIDER, DRAG_SCROLL, FRAME, Pane, Row, Travel,
+    find::{Goal, Mode},
+};
 use crate::{
     NAME,
+    config::{CursorStyle, Numbers},
     paint::{Columns, Look},
     strings::{Key, fill},
     ui::{CursorUi, DividerUi, PaneUi, RowUi, Shell, TabUi},
 };
+use editor_search::Cancel;
 use editor_text::Result;
 use editor_view::{
     LONG_LINE, Rect,
@@ -16,8 +21,12 @@ use editor_view::{
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgb8Pixel, SharedPixelBuffer, VecModel};
 use std::{
     hash::{DefaultHasher, Hash, Hasher},
-    time::Instant,
+    ops::ControlFlow,
+    time::{Duration, Instant},
 };
+
+/// Search results drawn in one pane.
+const MARKS: usize = 5000;
 
 fn hash(value: impl Hash) -> u64 {
     let mut hasher = DefaultHasher::new();
@@ -53,6 +62,10 @@ impl App {
         self.page_due = true;
         self.sync_page_if_time(&ui);
         self.draw_panels(&ui);
+        self.draw_search(&ui);
+        if self.search.open == Some(Mode::Project) {
+            self.draw_results();
+        }
         self.schedule(&ui);
         if let Some(timings) = &mut self.timings {
             timings.push(start.elapsed());
@@ -76,13 +89,20 @@ impl App {
         }
         self.draw_cursors(&ui);
         self.sync_page_if_time(&ui);
+        if self.count_wait(now) == Some(Duration::ZERO) {
+            self.look(Goal::Count);
+        }
+        if self.autosave_wait(now) == Some(Duration::ZERO) {
+            self.save_all(true);
+            return self.refresh(Travel::Glide);
+        }
         self.schedule(&ui);
     }
 
     /// Sets the blink and starts the timer for the next change, if there will be one.
     pub(super) fn schedule(&mut self, ui: &Shell) {
         let now = self.now();
-        let blinks = self.animate && self.window_active;
+        let blinks = self.animate() && self.applied.prefs.blink && self.window_active;
         let idle = now.saturating_sub(self.last_input);
         ui.set_blink(if blinks { blink(idle) } else { 1.0 });
         let moving = self.panes.iter().any(|p| !p.finished(now));
@@ -96,7 +116,8 @@ impl App {
             None
         };
         let page = (self.page_due && self.compose.is_empty()).then(|| self.page_wait(now));
-        match next.into_iter().chain(page).min() {
+        let waits = [next, page, self.count_wait(now), self.autosave_wait(now)];
+        match waits.into_iter().flatten().min() {
             Some(wait) => {
                 self.timer.set_interval(wait);
                 self.timer.restart();
@@ -110,8 +131,9 @@ impl App {
         if scale != self.scale {
             self.scale = scale;
             self.painter.set_scale(scale);
-            self.panes.iter_mut().for_each(|p| p.basis = 0);
         }
+        let rows = (ui.get_window_height() * 0.4 / 24.0) as usize;
+        self.results.rows = rows.clamp(3, 16);
         let area = Rect { x: 0.0, y: 0.0, width: ui.get_area_width(), height: ui.get_area_height() };
         let (rects, dividers) = self.work.layout().arrange(area, DIVIDER);
         let line = self.painter.line as f32;
@@ -123,7 +145,8 @@ impl App {
             let known = old.iter().position(|p| p.id == id).map(|n| old.swap_remove(n));
             let mut pane = known.unwrap_or_else(|| Pane::new(id, file));
             let digits = document.text().line_count().ilog10() + 1;
-            let numbers = ((digits.max(3) + 3) as f32 * self.painter.column).round();
+            let digits = if self.applied.prefs.numbers == Numbers::Off { 0 } else { digits.max(3) + 2 };
+            let numbers = ((digits + 1) as f32 * self.painter.column).round();
             let width = (rect.width * scale).max(0.0);
             pane.rect = rect;
             pane.columns = Columns { width: width as u32, text: numbers as i32, left: 0.0 };
@@ -183,23 +206,67 @@ impl App {
         hidden
     }
 
+    /// Search results in the visible lines, found again only when something changed.
+    fn mark(&mut self, n: usize) -> Result<()> {
+        let pane = &mut self.panes[n];
+        let marks = self.search.marks().zip(self.work.pane(pane.id));
+        let (Some((marks, (file, document, view))), Some(pattern)) = (marks, &self.search.pattern) else {
+            pane.found = (0, Vec::new());
+            return Ok(());
+        };
+        let text = document.text();
+        let lines = view.visible(text, pane.drawn_top);
+        let key =
+            hash((marks, file, document.revision(), &lines, view.left().to_bits(), view.columns().to_bits()));
+        if pane.found.0 == key || lines.is_empty() {
+            return Ok(());
+        }
+        let mut found = Vec::new();
+        let on = |m| {
+            found.push(m);
+            // A pattern can match everywhere; more than this cannot be told apart.
+            if found.len() < MARKS { ControlFlow::Continue(()) } else { ControlFlow::Break(()) }
+        };
+        let whole = text.line_range(lines.start)?.start..text.line_range(lines.end - 1)?.end;
+        // Never cancelled; and without marks the text can still be read.
+        let _ = if whole.len() < lines.len().max(16) * LONG_LINE {
+            pattern.in_range(text, whole, &Cancel::default(), on)
+        } else {
+            let mut on = on;
+            lines.clone().try_for_each(|line| {
+                let part = view.clip(text, line)?.shown.source;
+                pattern.in_range(text, part, &Cancel::default(), &mut on)
+            })
+        };
+        pane.found = (key, found);
+        Ok(())
+    }
+
     pub(super) fn draw_rows(&mut self, n: usize, travel: Travel) -> Result<()> {
         let now = self.now();
+        let animate = self.animate();
+        let glides = animate && self.applied.prefs.glide;
+        let numbers = self.applied.prefs.numbers;
         let pane = &mut self.panes[n];
-        let Some((file, document, view)) = self.work.pane(pane.id) else { return Ok(()) };
-        let text = document.text();
+        let Some((file, _, view)) = self.work.pane(pane.id) else { return Ok(()) };
+        let grid = (self.painter.version, pane.columns.text);
+        let travel = if std::mem::replace(&mut pane.grid, grid) == grid { travel } else { Travel::Jump };
         let focused = pane.id == self.work.focus();
         if pane.file != file || pane.rows.is_empty() {
             pane.file = file;
             pane.top = Glide::still(view.top());
         }
-        if travel == Travel::Jump || !self.animate {
+        if travel == Travel::Jump || !animate {
             pane.top = Glide::still(view.top());
         } else if pane.top.target() != view.top() {
             pane.top = pane.top.toward(view.top(), view.lines(), now);
         }
         pane.columns.left = view.left();
         pane.drawn_top = pane.top.position(now);
+        self.mark(n)?;
+        let pane = &mut self.panes[n];
+        let Some((_, document, view)) = self.work.pane(pane.id) else { return Ok(()) };
+        let text = document.text();
         let top = pane.drawn_top;
         let lines = view.visible(text, top);
         pane.move_rows(lines.start, lines.len());
@@ -209,11 +276,13 @@ impl App {
             document.revision(),
             view.left().to_bits(),
             view.columns().to_bits(),
-            self.scale.to_bits(),
+            self.painter.version,
         ));
         let same = basis == pane.basis;
         pane.basis = basis;
         let main = view.main();
+        let theme = hash(&self.painter.theme.name);
+        let main_line = if numbers == Numbers::Relative { text.line_at(main.head)? } else { 0 };
         let compose = (focused && !self.compose.is_empty()).then_some(self.compose.as_str());
         for (n, number) in lines.clone().enumerate() {
             let old = pane.rows[n].take();
@@ -225,7 +294,7 @@ impl App {
                     let here = (clip.line.start..=clip.line.end).contains(&main.head);
                     let compose =
                         compose.filter(|_| here).and_then(|c| Some((clip.shown.to_shown(main.head)?, c)));
-                    let key = hash((&clip.shown.text, clip.column, compose, self.scale.to_bits()));
+                    let key = hash((&clip.shown.text, clip.column, compose, self.painter.version));
                     match old {
                         Some(mut row) if row.text == key => {
                             row.line.clip = clip;
@@ -238,6 +307,17 @@ impl App {
             };
             let clip = &row.line.clip;
             let mut look = Look::default();
+            let line = clip.line.start..clip.line.end + 1;
+            let first = pane.found.1.partition_point(|m| m.end <= line.start);
+            for m in pane.found.1[first..].iter().take_while(|m| m.start < line.end) {
+                let covered = &clip.shown.source;
+                let shown = |p: usize| clip.shown.to_shown(p.clamp(covered.start, covered.end));
+                if let (Some(a), Some(b)) = (shown(m.start), shown(m.end))
+                    && a < b
+                {
+                    look.found.push((a..b, focused && *m == main.range()));
+                }
+            }
             for s in view.selections().iter().filter(|s| !s.is_empty()) {
                 if s.end() < clip.line.start || s.start() > clip.line.end {
                     continue;
@@ -254,10 +334,15 @@ impl App {
             let here = (clip.line.start..=clip.line.end).contains(&main.head);
             look.active = focused && main.is_empty() && here;
             let c = pane.columns;
-            let key = hash((row.text, number, &look, c.width, c.text, c.left.to_bits()));
+            let shown_number = match numbers {
+                Numbers::Off => None,
+                Numbers::Relative if number != main_line => Some(number.abs_diff(main_line)),
+                _ => Some(number + 1),
+            };
+            let key = hash((row.text, shown_number, &look, c.width, c.text, c.left.to_bits(), theme));
             if row.look != key {
                 row.look = key;
-                let pixels = self.painter.row(&row.line, number + 1, &look, c);
+                let pixels = self.painter.row(&row.line, shown_number, &look, c);
                 let buffer = SharedPixelBuffer::<Rgb8Pixel>::clone_from_slice(
                     &pixels.data,
                     pixels.width,
@@ -292,7 +377,7 @@ impl App {
             for (glide, to, reach) in
                 [(&mut pane.cursor.0, x, f64::MAX), (&mut pane.cursor.1, line, view.lines())]
             {
-                if travel == Travel::Jump || !self.animate {
+                if travel == Travel::Jump || !glides {
                     *glide = Glide::still(to);
                 } else if glide.target() != to {
                     *glide = glide.toward(to, reach, now);
@@ -314,7 +399,8 @@ impl App {
             let live = pane.id == self.work.focus();
             let top = pane.top.position(now);
             let main = view.main();
-            let mut place = |x: f32, y: f64, target: bool| {
+            let (style, border) = (self.applied.prefs.cursor, self.applied.prefs.cursor_width);
+            let mut place = |x: f32, y: f64, wide: f32, target: bool| {
                 let y = ((y - top) as f32 * line).round();
                 let (from, to) = (y.max(0.0), (y + line).min(pane.rect.height * self.scale));
                 let inside = x >= pane.columns.text as f32 - 1.0 && x < pane.columns.width as f32;
@@ -323,19 +409,37 @@ impl App {
                     ui.set_caret_x(x);
                     ui.set_caret_y(y);
                 } else if inside && to > from {
-                    cursors.push(CursorUi { x, y, height: (to - from) / self.scale, live });
+                    let height = (to - from) / self.scale;
+                    let wide = wide.round() / self.scale;
+                    let filled = CursorUi { x, y, width: wide, height, border: 0.0, strength: 1.0, live };
+                    cursors.push(match style {
+                        CursorStyle::Bar => CursorUi { width: border, ..filled },
+                        CursorStyle::Block => CursorUi { strength: 0.5, ..filled },
+                        CursorStyle::Outline => CursorUi { border, ..filled },
+                        CursorStyle::Underline => CursorUi {
+                            y: y + (height - border).max(0.0),
+                            height: border.min(height),
+                            ..filled
+                        },
+                    });
                 }
             };
             for s in view.selections() {
                 let Some((number, row)) = pane.row_of(s.head) else { continue };
                 let Some(at) = row.line.clip.shown.to_shown(s.head) else { continue };
                 let x = row.line.cursor(at, pane.columns, column);
+                // As wide as the letter it is on; a bar does not need to know.
+                let shown = &row.line.clip.shown;
+                let next = (style != CursorStyle::Bar).then(|| shown.letters().find(|&l| l > at));
+                let next = next.map(|n| n.unwrap_or(shown.text.len())).filter(|n| *n > at);
+                let wide = next.map_or(0.0, |n| (row.line.cursor(n, pane.columns, column) - x).abs());
+                let wide = if wide < column / 2.0 { column } else { wide };
                 if *s == main && live {
-                    place(pane.cursor.0.position(now) as f32, pane.cursor.1.position(now), false);
+                    place(pane.cursor.0.position(now) as f32, pane.cursor.1.position(now), wide, false);
                     // Input-method windows open where the cursor will be.
-                    place(x, number as f64, true);
+                    place(x, number as f64, wide, true);
                 } else {
-                    place(x, number as f64, false);
+                    place(x, number as f64, wide, false);
                 }
             }
         }

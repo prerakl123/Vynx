@@ -2,7 +2,7 @@
 
 use crate::{
     app::{Shared, Travel},
-    keymap::Action,
+    commands::Action,
 };
 use editor_view::Axis;
 use slint::{Timer, TimerMode, language::KeyboardModifiers};

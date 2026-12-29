@@ -7,6 +7,8 @@ description = "The editor window"
 
 [dependencies]
 cosmic-text = "0.19"
+editor-search = { path = "../search" }
+editor-settings = { path = "../settings" }
 editor-text = { path = "../text" }
 editor-view = { path = "../editor" }
 # Only the CPU renderer. `unstable-winit-030` shows unfinished input-method text.
@@ -18,7 +20,7 @@ slint = { version = "1.19.1", default-features = false, features = [
     "accessibility",
     "unstable-winit-030",
 ] }
+tempfile = "3"
 
 [dev-dependencies]
 png = "0.18"
-tempfile = "3"

@@ -3,27 +3,38 @@
 mod draw;
 mod field;
 mod files;
+mod find;
+mod list;
+mod place;
+mod project;
+mod setup;
 
 use crate::{
-    keymap::{self, Action},
+    commands::{self, Action},
+    config::{Applied, Change, Config},
+    keys,
     paint::{Columns, Line, Painter},
-    strings::{self, Key, error, fill, text},
-    theme::{Color, Theme},
-    ui::{Colors, CursorUi, DividerUi, Labels, PaneUi, RowUi, Shell, TabUi},
+    paths::Paths,
+    report::Report,
+    strings::{Key, error, fill, text},
+    theme::Theme,
+    ui::{CursorUi, DividerUi, PaneUi, RowUi, Shell, TabUi},
 };
+use cosmic_text::FontSystem;
+use editor_search::Frecency;
+use editor_settings::{Chord, Lookup};
 use editor_text::{Document, Pending, Recovery, Result, SaveOutcome};
 use editor_view::{Command, Divider, FileId, Outcome, PaneId, Rect, Shown, Workspace, motion::Glide};
-use files::load;
 use slint::{
-    ComponentHandle, Global, ModelRc, Timer, TimerMode, VecModel,
-    language::{KeyboardModifiers, PointerEvent, PointerEventButton},
+    ComponentHandle, Timer, TimerMode, VecModel,
+    language::{KeyEvent, KeyboardModifiers, PointerEvent, PointerEventButton},
 };
 use std::{
-    cell::RefCell,
-    collections::{HashMap, VecDeque},
+    cell::{Cell, RefCell},
+    collections::{HashMap, HashSet, VecDeque},
     path::PathBuf,
     rc::Rc,
-    sync::mpsc,
+    sync::{Arc, mpsc},
     thread::JoinHandle,
     time::Duration,
 };
@@ -38,8 +49,16 @@ const DIVIDER: f32 = 2.0;
 
 /// What another thread has finished.
 enum Message {
-    Saved { file: FileId, path: Option<PathBuf>, outcome: SaveOutcome },
-    Opened { path: PathBuf, result: Result<Document> },
+    Saved { file: FileId, path: Option<PathBuf>, outcome: SaveOutcome, quiet: bool },
+    Opened { path: PathBuf, result: Result<Document>, at: Option<files::Spot> },
+    Begun(Box<place::Begun>),
+    Configured { config: Box<Config>, applied: Applied, error: Option<editor_settings::Error> },
+    Previewed { name: String, theme: Arc<Theme> },
+    Listed(list::Listed),
+    Matched(list::Matched),
+    Used(Frecency),
+    Looked(find::Looked),
+    Found(project::Found),
 }
 
 /// What the bar above the editor asks.
@@ -48,6 +67,46 @@ enum Question {
     SaveAs(FileId),
     Overwrite(FileId, Option<PathBuf>),
     Recover(Vec<Pending>),
+    Trust,
+}
+
+/// Where a key goes.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Place {
+    Editor,
+    /// The path field of a question, or its buttons.
+    Path,
+    Answers,
+    List,
+    Find,
+    Replace,
+    Results,
+}
+
+impl Place {
+    /// The numbers are written in `ui.rs`.
+    fn field(n: i32) -> Self {
+        match n {
+            0 => Place::Path,
+            1 => Place::List,
+            2 => Place::Find,
+            3 => Place::Replace,
+            4 => Place::Results,
+            _ => Place::Answers,
+        }
+    }
+
+    /// Its name in the conditions of the keymap.
+    fn name(self) -> &'static str {
+        match self {
+            Place::Editor => "editor",
+            Place::Path | Place::Answers => "question",
+            Place::List => "list",
+            Place::Find => "find",
+            Place::Replace => "replace",
+            Place::Results => "results",
+        }
+    }
 }
 
 /// How the view gets to its new place.
@@ -76,6 +135,10 @@ struct Pane {
     images: Rc<VecModel<RowUi>>,
     /// While this is the same, rows need not be read again.
     basis: u64,
+    /// What decides where columns are; when it changes, nothing glides.
+    grid: (u64, i32),
+    /// Search results in the visible lines, and what they were made from.
+    found: (u64, Vec<std::ops::Range<usize>>),
     /// In lines, like the view's own; this one moves smoothly.
     top: Glide,
     drawn_top: f64,
@@ -95,6 +158,8 @@ impl Pane {
             rows: VecDeque::new(),
             images: Rc::new(VecModel::default()),
             basis: 0,
+            grid: (0, 0),
+            found: (0, Vec::new()),
             top: Glide::still(0.0),
             drawn_top: 0.0,
             cursor: (Glide::still(0.0), Glide::still(0.0)),
@@ -167,8 +232,46 @@ pub struct App {
     dividers: Vec<Divider>,
     /// Paths of files that do not exist yet.
     planned: HashMap<FileId, PathBuf>,
+    /// Titles of tabs with text of our own.
+    names: HashMap<FileId, String>,
+    /// Closed files, to open again.
+    closed: Vec<PathBuf>,
     question: Option<Question>,
+    /// Nothing was typed since the question came, so the Tab key can reach it.
+    asked: bool,
     status: String,
+
+    paths: Paths,
+    project: Option<PathBuf>,
+    applied: Applied,
+    /// Not here while another thread works with it.
+    config: Option<Box<Config>>,
+    changes: VecDeque<Change>,
+    config_read: Duration,
+    /// Shown instead of the chosen theme while someone looks through the list.
+    preview: Option<String>,
+    trust_asked: bool,
+    zoom: i32,
+    /// Files that save themselves only after a save by hand, because one failed.
+    held: HashSet<FileId>,
+    saving: HashSet<FileId>,
+    last_edit: Duration,
+    pub report: Report,
+    /// Written last, to write only what changed. `None` until the old one was read.
+    session: Option<String>,
+
+    /// Keys of an unfinished shortcut.
+    pressed: Vec<Chord>,
+    /// The place of the pressed key on a US keyboard.
+    physical: Option<char>,
+    list: Option<list::List>,
+    files: list::Files,
+    /// How often commands were chosen; not here while it is being saved.
+    used: Option<Frecency>,
+    search: find::Search,
+    results: project::Results,
+    lines: LineModels,
+
     /// A second request to close this file discards its changes.
     close_again: Option<FileId>,
     /// What the hidden field holds: where each line starts in it.
@@ -183,7 +286,8 @@ pub struct App {
     /// Added to the clock, to look as if time had passed.
     ahead: Duration,
     last_input: Duration,
-    animate: bool,
+    /// Set by the command or the start option; the setting counts otherwise.
+    motion: Option<bool>,
     window_active: bool,
     clicks: (Duration, u32, f32, f32),
     /// Pane and pointer position of a mouse selection.
@@ -201,61 +305,101 @@ pub type Shared = Rc<RefCell<App>>;
 /// Tests set the time themselves.
 pub type Clock = Box<dyn Fn() -> Duration>;
 
-fn rgb([r, g, b]: Color) -> slint::Color {
-    slint::Color::from_rgb_u8(r, g, b)
+/// What the window needs to start.
+pub struct Setup {
+    pub paths: Paths,
+    pub project: Option<PathBuf>,
+    pub config: Config,
+    pub applied: Applied,
+    pub fonts: FontSystem,
+    pub recovery: Recovery,
+    pub files: Vec<PathBuf>,
+    pub motion: Option<bool>,
+    /// Counts from the start of the program.
+    pub clock: Clock,
+    /// How long to wait for the files before the window shows without them.
+    pub patience: Duration,
+    pub report: Report,
+}
+
+/// The lines of the lists, with what they were made from.
+#[derive(Default)]
+struct LineModels {
+    list: list::Lines,
+    results: list::Lines,
+    next_keys: list::Lines,
 }
 
 impl App {
-    /// Fills the window and connects it. `files` are opened before this returns.
-    /// `clock` counts from any moment.
-    pub fn start(
-        ui: &Shell,
-        theme: &'static Theme,
-        recovery: Recovery,
-        files: &[PathBuf],
-        animate: bool,
-        clock: Clock,
-    ) -> Shared {
+    /// Fills the window and connects it.
+    pub fn start(ui: &Shell, setup: Setup) -> Shared {
         let models = Models {
             tabs: Rc::default(),
             panes: Rc::default(),
             cursors: Rc::default(),
             dividers: Rc::default(),
         };
-        ui.set_tabs(ModelRc::from(models.tabs.clone()));
-        ui.set_panes(ModelRc::from(models.panes.clone()));
-        ui.set_cursors(ModelRc::from(models.cursors.clone()));
-        ui.set_dividers(ModelRc::from(models.dividers.clone()));
-        let colors = Colors::get(ui);
-        colors.set_dark(theme.dark);
-        colors.set_background(rgb(theme.background));
-        colors.set_active_line(rgb(theme.active_line));
-        colors.set_cursor(rgb(theme.cursor));
-        colors.set_panel(rgb(theme.panel));
-        colors.set_panel_text(rgb(theme.panel_text));
-        colors.set_panel_text_active(rgb(theme.panel_text_active));
-        colors.set_divider(rgb(theme.divider));
-        let labels = Labels::get(ui);
-        labels.set_editor(text(Key::EditorLabel).into());
-        labels.set_about(text(Key::About).into());
-        labels.set_about_text(strings::about().into());
-        labels.set_path_hint(text(Key::PathHint).into());
-        labels.set_unsaved(text(Key::Unsaved).into());
-        labels.set_close_symbol(text(Key::CloseSymbol).into());
+        ui.set_tabs(models.tabs.clone().into());
+        ui.set_panes(models.panes.clone().into());
+        ui.set_cursors(models.cursors.clone().into());
+        ui.set_dividers(models.dividers.clone().into());
+        let lines = LineModels::default();
+        ui.set_list_lines(lines.list.model.clone().into());
+        ui.set_result_lines(lines.results.model.clone().into());
+        ui.set_next_keys(lines.next_keys.model.clone().into());
+        setup::set_labels(ui);
 
+        let Setup {
+            paths,
+            project,
+            config,
+            applied,
+            fonts,
+            recovery,
+            files,
+            motion,
+            clock,
+            patience,
+            report,
+        } = setup;
         let (sender, receiver) = mpsc::channel();
         let mut app = Self {
             ui: ui.as_weak(),
             models,
             work: Workspace::new(Document::new(&recovery)),
+            painter: Painter::new(fonts, applied.theme.clone(), setup::style(&applied.prefs, 0)),
             recovery,
-            painter: Painter::new(theme),
             scale: 1.0,
             panes: Vec::new(),
             dividers: Vec::new(),
             planned: HashMap::new(),
+            names: HashMap::new(),
+            closed: Vec::new(),
             question: None,
-            status: String::new(),
+            asked: false,
+            status: text(Key::Ready).into(),
+            paths,
+            project,
+            applied,
+            config: Some(Box::new(config)),
+            changes: VecDeque::new(),
+            config_read: clock(),
+            preview: None,
+            trust_asked: false,
+            zoom: 0,
+            held: HashSet::new(),
+            saving: HashSet::new(),
+            last_edit: Duration::ZERO,
+            report,
+            session: None,
+            pressed: Vec::new(),
+            physical: None,
+            list: None,
+            files: list::Files::default(),
+            used: None,
+            search: find::Search::default(),
+            results: project::Results::default(),
+            lines,
             close_again: None,
             page: Vec::new(),
             page_ends: (0, 0),
@@ -265,7 +409,7 @@ impl App {
             clock,
             ahead: Duration::ZERO,
             last_input: Duration::ZERO,
-            animate,
+            motion,
             window_active: true,
             clicks: (Duration::ZERO, 0, 0.0, 0.0),
             drag: None,
@@ -275,20 +419,8 @@ impl App {
             receiver,
             timings: None,
         };
-        app.status = text(Key::Ready).into();
-        for path in files {
-            let result = load(path, &app.recovery);
-            app.opened(path, result);
-        }
-        let first = app.work.files().next().map(|(id, _)| id);
-        if let Some(first) = first {
-            app.work.show(first);
-        }
-        match app.recovery.pending() {
-            Ok(pending) if !pending.is_empty() => app.ask(Question::Recover(pending)),
-            Ok(_) => {}
-            Err(e) => app.status = fill(Key::RecoveryBroken, &[&error("", &e)]),
-        }
+        app.settle_in(ui);
+        app.begin(files, patience);
         let app = Rc::new(RefCell::new(app));
         Self::connect(&app, ui);
         app.borrow_mut().refresh(Travel::Jump);
@@ -309,6 +441,10 @@ impl App {
             };
         }
         on!(on_key, |app, event| app.key(&event.text, &event.modifiers));
+        let weak = Rc::downgrade(app);
+        ui.on_field_key(move |field, event| {
+            with(&weak, |app| app.field_key(Place::field(field), &event)).unwrap_or(false)
+        });
         on!(on_resized, |app| app.refresh(Travel::Jump));
         on!(on_edited, |app| app.edited());
         on!(on_caret_moved, |app| app.caret_moved());
@@ -320,19 +456,39 @@ impl App {
         on!(on_tab_chosen, |app, n| app.choose_tab(n as usize));
         on!(on_tab_closed, |app, n| app.close_tab(n as usize));
         on!(on_answered, |app, n| app.answered(n));
-        on!(on_about, |app| app.act(Action::About));
+        on!(on_list_edited, |app| app.list_edited());
+        on!(on_list_clicked, |app, n| app.list_clicked(n as usize));
+        on!(on_list_scrolled, |app, y| app.scroll_list(y));
+        on!(on_find_edited, |app| app.find_edited());
+        on!(on_result_clicked, |app, n| app.result_clicked(n as usize));
+        on!(on_results_scrolled, |app, y| app.scroll_results(y));
+        let weak = Rc::downgrade(app);
+        ui.on_command(move |id: slint::SharedString| {
+            with(&weak, |app| app.run(Place::Editor, &id));
+        });
         on!(on_messages, |app| app.receive());
 
         use slint::winit_030::{
             EventResult as Pass, WinitWindowAccessor,
-            winit::event::{Ime, WindowEvent},
+            winit::event::{ElementState, Ime, WindowEvent},
         };
         let weak = Rc::downgrade(app);
+        let drawn = Cell::new(false);
         ui.window().on_winit_window_event(move |_, event| {
             match event {
                 // Some systems send the same empty text with every key.
                 WindowEvent::Ime(Ime::Preedit(new, _)) => {
                     with(&weak, |app| app.composing(new));
+                }
+                WindowEvent::KeyboardInput { event, .. } if event.state == ElementState::Pressed => {
+                    with(&weak, |app| app.physical = keys::us_key(event.physical_key));
+                }
+                WindowEvent::RedrawRequested if !drawn.replace(true) => {
+                    // The drawing itself comes after this returns.
+                    let weak = weak.clone();
+                    Timer::single_shot(Duration::ZERO, move || {
+                        with(&weak, |app| app.first_drawing());
+                    });
                 }
                 WindowEvent::Focused(active) => {
                     with(&weak, |app| app.set_window_active(*active));
@@ -379,6 +535,21 @@ impl App {
         self.panes[0].top.position(self.now())
     }
 
+    #[cfg(test)]
+    pub fn open(&mut self, path: PathBuf) {
+        self.open_path(path, None);
+    }
+
+    #[cfg(test)]
+    pub fn press_at(&mut self, place: char) {
+        self.physical = Some(place);
+    }
+
+    #[cfg(test)]
+    pub fn setting(&self, id: &str) -> String {
+        self.config.as_ref().unwrap().text(id)
+    }
+
     /// Whether anything will still change by itself.
     #[cfg(test)]
     pub fn waiting(&self) -> bool {
@@ -406,16 +577,101 @@ impl App {
     pub fn key(&mut self, key: &str, modifiers: &KeyboardModifiers) {
         // Typing always wins: whatever still moves is done now.
         self.panes.iter_mut().for_each(Pane::finish);
-        let action = keymap::action(key, modifiers);
-        let action = match action {
-            Some(action) => action,
-            None => match keymap::typed(key, modifiers) {
-                Some(new) => Action::Edit(Command::Insert(new.into())),
-                None => return,
-            },
+        if self.shortcut(Place::Editor, key, modifiers) {
+            return;
+        }
+        if let Some(new) = keys::typed(key, modifiers) {
+            self.last_input = self.now();
+            self.act(Action::Edit(Command::Insert(new.into())));
+        }
+    }
+
+    /// A key on its way to one of the other fields. Returns whether it was used here.
+    fn field_key(&mut self, place: Place, event: &KeyEvent) -> bool {
+        let used = self.shortcut(place, &event.text, &event.modifiers);
+        if used || place != Place::Answers || keys::is_modifier(&event.text) {
+            return used;
+        }
+        // Buttons have no use for text, but the editor has.
+        self.focus_editor();
+        self.key(&event.text, &event.modifiers);
+        true
+    }
+
+    fn context(&self, place: Place, name: &str) -> bool {
+        match name {
+            "question" => self.question.is_some(),
+            "asked" => self.question.is_some() && self.asked,
+            "search" => self.search.open.is_some(),
+            _ => keys::system(name).unwrap_or(place.name() == name),
+        }
+    }
+
+    fn shortcut(&mut self, place: Place, key: &str, modifiers: &KeyboardModifiers) -> bool {
+        if keys::is_modifier(key) {
+            return false;
+        }
+        let chords = keys::chords(key, modifiers, self.physical.take());
+        let keymap = self.applied.keymap.clone();
+        let mut pressed = std::mem::take(&mut self.pressed);
+        let waiting = !pressed.is_empty();
+        let mut command = None;
+        for chord in &chords {
+            pressed.push(*chord);
+            match keymap.lookup(&pressed, |name| self.context(place, name)) {
+                Lookup::Unbound => {
+                    pressed.pop();
+                    continue;
+                }
+                Lookup::Pending(next) => {
+                    self.show_next_keys(&next, pressed.len());
+                    self.pressed = pressed;
+                    return true;
+                }
+                Lookup::Command(found) => command = Some(&found.command),
+            }
+            break;
+        }
+        if waiting {
+            self.show_next_keys(&[], 0);
+        }
+        match command {
+            Some(id) => self.run(place, id),
+            None if waiting => {
+                pressed.extend(chords.first().copied());
+                let shown = |c: &Chord| c.display(keymap.platform());
+                let shown = pressed.iter().map(shown).collect::<Vec<_>>().join(" ");
+                self.status = fill(Key::NoShortcut, &[&shown]);
+                self.refresh(Travel::Glide);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// Returns false for what a text field does better by itself.
+    fn run(&mut self, place: Place, id: &str) -> bool {
+        let Some(command) = commands::find(id) else {
+            self.status = fill(Key::NotYet, &[id]);
+            self.refresh(Travel::Glide);
+            return true;
         };
+        if place != Place::Editor && command.action.is_for_text() {
+            return false;
+        }
         self.last_input = self.now();
-        self.act(action);
+        self.act(command.action.clone());
+        true
+    }
+
+    fn focus_editor(&self) {
+        if let Some(ui) = self.ui.upgrade() {
+            ui.invoke_focus_editor();
+        }
+    }
+
+    fn animate(&self) -> bool {
+        self.motion.unwrap_or(self.applied.prefs.motion)
     }
 
     pub fn act(&mut self, action: Action) {
@@ -425,8 +681,11 @@ impl App {
         }
         let mut travel = Travel::Jump;
         let follow = matches!(action, Action::Edit(_) | Action::Paste | Action::Cut);
+        let before = self.work.focused().1.revision();
+        if follow {
+            self.asked = false;
+        }
         match action {
-            Action::Edit(Command::SingleCursor) if self.question.is_some() => return self.answered(-1),
             Action::Edit(command) => {
                 if matches!(command, Command::Move(_) | Command::Extend(_) | Command::AddNextMatch) {
                     travel = Travel::Glide;
@@ -454,9 +713,15 @@ impl App {
             }
             Action::NewFile => drop(self.work.open(Document::new(&self.recovery))),
             Action::OpenFile => self.ask(Question::Open),
-            Action::Save => self.save(self.work.focused().0, None, false),
+            Action::Save => {
+                let file = self.work.focused().0;
+                self.held.remove(&file);
+                self.save(file, None, false);
+            }
+            Action::SaveAll => self.save_all(false),
             Action::SaveAs => self.ask(Question::SaveAs(self.work.focused().0)),
             Action::CloseFile => self.close(self.work.focused().0),
+            Action::ReopenFile => self.reopen(),
             Action::NextFile(step) => {
                 let files: Vec<_> = self.work.files().map(|f| f.0).collect();
                 let at = files.iter().position(|f| *f == self.work.focused().0).unwrap_or(0) as isize;
@@ -466,14 +731,51 @@ impl App {
             Action::ClosePane => drop(self.work.close_pane()),
             Action::NextPane(step) => self.work.focus_next(step),
             Action::ToggleMotion => {
-                self.animate = !self.animate;
-                self.status = text(if self.animate { Key::MotionOn } else { Key::MotionOff }).into();
+                self.motion = Some(!self.animate());
+                self.status = text(if self.animate() { Key::MotionOn } else { Key::MotionOff }).into();
             }
+            Action::Zoom(step) => {
+                self.zoom = if step == 0 { 0 } else { (self.zoom + step).clamp(-60, 60) };
+                self.restyle();
+            }
+            Action::Quit => drop(slint::quit_event_loop()),
+            Action::Report => self.show_report(),
+            Action::Find | Action::Replace | Action::FindInProject => self.open_search(&action),
+            Action::FindNext => self.look(find::Goal::Next),
+            Action::FindPrevious => self.look(find::Goal::Previous),
+            Action::ReplaceOne | Action::ReplaceAll => self.replace(action == Action::ReplaceAll),
+            Action::ToggleCase | Action::ToggleWord | Action::ToggleRegex => self.toggle_search(&action),
+            Action::CloseSearch => self.close_search(),
+            Action::Commands => self.open_list(list::Kind::Commands),
+            Action::Files => self.open_list(list::Kind::Files),
+            Action::GoToLine => self.open_list(list::Kind::Line),
+            Action::Themes => self.open_list(list::Kind::Themes),
+            Action::ConfigFiles => self.open_list(list::Kind::Config),
+            Action::Problems => self.open_list(list::Kind::Problems),
+            Action::Step(by) if self.list.is_some() => self.step_list(by),
+            Action::Page(by) if self.list.is_some() => self.step_list(by * list::ROWS as isize),
+            Action::Step(by) => self.step_results(by),
+            Action::Page(by) => self.step_results(by * (self.results.rows as isize - 1).max(1)),
+            Action::Accept if self.list.is_some() => return self.accept_list(),
+            Action::Accept => self.accept_result(),
+            Action::CloseList => self.close_list(),
+            Action::FocusQuestion => {
+                if let Some(ui) = self.ui.upgrade().filter(|_| self.question.is_some()) {
+                    ui.invoke_focus_answers();
+                }
+            }
+            Action::CloseQuestion => return self.answered(-1),
+            Action::OpenSettings => self.open_path(self.paths.settings(), None),
+            Action::OpenKeys => self.open_path(self.paths.keys(), None),
+            Action::Trust(trusted) => self.trust(trusted),
             Action::About => {
                 if let Some(ui) = self.ui.upgrade() {
                     ui.set_about_visible(!ui.get_about_visible());
                 }
             }
+        }
+        if self.work.focused().1.revision() != before {
+            self.last_edit = self.now();
         }
         self.refresh(travel);
         if follow {
@@ -492,6 +794,7 @@ impl App {
     pub fn set_window_active(&mut self, active: bool) {
         self.window_active = active;
         self.last_input = self.now();
+        self.focus_changed(active);
         self.tick();
     }
 
@@ -526,6 +829,9 @@ impl App {
             return;
         }
         let Some(id) = self.panes.get(pane).map(|p| p.id) else { return };
+        // Whatever was open for a choice is not wanted any more.
+        self.close_list();
+        self.asked = false;
         let now = self.now();
         let (last, count, last_x, last_y) = self.clicks;
         let near = (x - last_x).abs() < 4.0 && (y - last_y).abs() < 4.0;
@@ -541,6 +847,7 @@ impl App {
             self.check(result);
             self.drag = Some((pane, x, y));
         }
+        self.search.origin = self.work.focused().2.main().start();
         self.refresh(Travel::Glide);
     }
 

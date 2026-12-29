@@ -7,20 +7,45 @@ use cosmic_text::{
     Attrs, AttrsOwned, Buffer, CacheKey, Family, FeatureTag, FontFeatures, FontSystem, Metrics, Shaping,
     SwashCache, SwashContent, Wrap,
 };
-use editor_view::{Clip, TAB_WIDTH};
-use std::{collections::HashSet, ops::Range};
+use editor_view::Clip;
+use std::{collections::HashSet, ops::Range, sync::Arc};
 
 /// Put before a line that may contain right-to-left text. Without it, a line of code
 /// that starts with Arabic would be laid out from right to left as a whole.
 const LEFT_TO_RIGHT: &str = "\u{200E}";
+
+/// Used in this order when the settings do not name an installed font.
+const FONTS: [&str; 7] = [
+    "JetBrains Mono",
+    "DejaVu Sans Mono",
+    "Cascadia Mono",
+    "Consolas",
+    "Menlo",
+    "Noto Sans Mono",
+    "Liberation Mono",
+];
+
+/// The font as the settings ask for it, before the scale of the display.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Style {
+    pub font: String,
+    pub size: f32,
+    /// A multiple of the size.
+    pub line_height: f32,
+    pub tab: usize,
+}
 
 pub struct Painter {
     fonts: FontSystem,
     glyphs: SwashCache,
     seen: HashSet<CacheKey>,
     attrs: AttrsOwned,
-    theme: &'static Theme,
+    pub theme: Arc<Theme>,
+    style: Style,
+    scale: f32,
     metrics: Metrics,
+    /// Goes up when lines must be laid out again.
+    pub version: u64,
     /// Height of a line.
     pub line: u32,
     /// Width of one column.
@@ -44,6 +69,8 @@ pub struct Look {
     pub selected: Vec<Range<usize>>,
     /// The line ending is selected too.
     pub past_end: bool,
+    /// Search results, and whether the cursor is at each.
+    pub found: Vec<(Range<usize>, bool)>,
     pub active: bool,
 }
 
@@ -63,47 +90,73 @@ pub struct Pixels {
 }
 
 impl Painter {
-    pub fn new(theme: &'static Theme) -> Self {
-        let fonts = FontSystem::new();
-        let installed = theme.fonts.iter().find(|name| {
-            let families = [cosmic_text::fontdb::Family::Name(name)];
-            let query = cosmic_text::fontdb::Query { families: &families, ..Default::default() };
-            fonts.db().query(&query).is_some()
-        });
-        // Many developers dislike ligatures; they become a setting later.
-        let mut features = FontFeatures::new();
-        features.disable(FeatureTag::STANDARD_LIGATURES).disable(FeatureTag::CONTEXTUAL_LIGATURES);
-        features.disable(FeatureTag::CONTEXTUAL_ALTERNATES);
-        let family = installed.map_or(Family::Monospace, |name| Family::Name(name));
-        let attrs = AttrsOwned::new(&Attrs::new().family(family).font_features(features));
+    /// `fonts` come from outside because finding them takes a while.
+    pub fn new(fonts: FontSystem, theme: Arc<Theme>, style: Style) -> Self {
         let mut painter = Self {
             fonts,
             glyphs: SwashCache::new(),
             seen: HashSet::new(),
-            attrs,
+            attrs: AttrsOwned::new(&Attrs::new()),
             theme,
+            style,
+            scale: 1.0,
             metrics: Metrics::new(1.0, 1.0),
+            version: 0,
             line: 1,
             column: 1.0,
         };
-        painter.set_scale(1.0);
+        painter.measure();
         painter
     }
 
     /// Call it when the window moves to a display with another scale factor.
     pub fn set_scale(&mut self, scale: f32) {
-        self.line = (self.theme.line_height * scale).round().max(1.0) as u32;
-        self.metrics = Metrics::new((self.theme.font_size * scale).max(1.0), self.line as f32);
+        self.scale = scale;
+        self.measure();
+    }
+
+    pub fn set_style(&mut self, style: Style) {
+        if self.style != style {
+            self.style = style;
+            self.measure();
+        }
+    }
+
+    fn installed(&self, name: &str) -> bool {
+        let families = [cosmic_text::fontdb::Family::Name(name)];
+        let query = cosmic_text::fontdb::Query { families: &families, ..Default::default() };
+        self.fonts.db().query(&query).is_some()
+    }
+
+    /// Whether the settings name a font that is not here.
+    pub fn font_missing(&self) -> bool {
+        let name = self.style.font.as_str();
+        !name.is_empty() && name != "monospace" && !self.installed(name)
+    }
+
+    fn measure(&mut self) {
+        let wanted = std::iter::once(self.style.font.as_str()).chain(FONTS);
+        let family = wanted.filter(|name| *name != "monospace").find(|name| self.installed(name));
+        let family = family.map_or(Family::Monospace, Family::Name);
+        // Many developers dislike ligatures; they become a setting later.
+        let mut features = FontFeatures::new();
+        features.disable(FeatureTag::STANDARD_LIGATURES).disable(FeatureTag::CONTEXTUAL_LIGATURES);
+        features.disable(FeatureTag::CONTEXTUAL_ALTERNATES);
+        self.attrs = AttrsOwned::new(&Attrs::new().family(family).font_features(features));
+        let size = (self.style.size * self.scale).max(1.0);
+        self.line = (size * self.style.line_height).round().max(1.0) as u32;
+        self.metrics = Metrics::new(size, self.line as f32);
         self.glyphs = SwashCache::new();
         self.seen.clear();
         let digits = self.shape("0000000000");
         self.column = (width(&digits) / 10.0).max(1.0);
+        self.version += 1;
     }
 
     fn shape(&mut self, text: &str) -> Buffer {
         let mut buffer = Buffer::new_empty(self.metrics);
         buffer.set_wrap(Wrap::None);
-        buffer.set_tab_width(TAB_WIDTH as u16);
+        buffer.set_tab_width(self.style.tab as u16);
         buffer.set_size(None, Some(self.line as f32));
         // The quick way gives the same result for plain letters.
         let shaping = if text.is_ascii() { Shaping::Basic } else { Shaping::Advanced };
@@ -129,8 +182,8 @@ impl Painter {
     }
 
     /// Draws a line and its number. The image is only as wide as it needs to be.
-    pub fn row(&mut self, line: &Line, number: usize, look: &Look, columns: Columns) -> Pixels {
-        let theme = self.theme;
+    pub fn row(&mut self, line: &Line, number: Option<usize>, look: &Look, columns: Columns) -> Pixels {
+        let theme = self.theme.clone();
         let origin = line.origin(columns, self.column);
         let mut spans: Vec<_> = look.selected.iter().flat_map(|r| line.spans(r.clone())).collect();
         if look.past_end {
@@ -143,8 +196,16 @@ impl Painter {
             ((origin + end).max(columns.text as f32) as u32 + 2).next_multiple_of(64).min(columns.width);
         let background = if look.active { theme.active_line } else { theme.background };
         let mut canvas = Canvas::new(wide, self.line, background);
+        let results = |here: bool| look.found.iter().filter(move |f| f.1 == here).map(|f| f.0.clone());
+        for (from, to) in results(false).flat_map(|r| line.spans(r)) {
+            canvas.fill(origin + from, origin + to, 0, self.line, columns.text, theme.found);
+        }
         for (from, to) in spans {
             canvas.fill(origin + from, origin + to, 0, self.line, columns.text, theme.selection);
+        }
+        // The result under the cursor is selected, but should look like a result.
+        for (from, to) in results(true).flat_map(|r| line.spans(r)) {
+            canvas.fill(origin + from, origin + to, 0, self.line, columns.text, theme.found_here);
         }
         if !line.composing.is_empty() {
             for (from, to) in
@@ -156,10 +217,12 @@ impl Painter {
         }
         self.glyphs(&mut canvas, &line.buffer, origin, columns.text, theme.text);
 
-        let number = self.shape(&number.to_string());
-        let at = columns.text as f32 - 2.0 * self.column - width(&number);
-        let color = if look.active { theme.active_line_number } else { theme.line_number };
-        self.glyphs(&mut canvas, &number, at, 0, color);
+        if let Some(number) = number {
+            let number = self.shape(&number.to_string());
+            let at = columns.text as f32 - 2.0 * self.column - width(&number);
+            let color = if look.active { theme.active_line_number } else { theme.line_number };
+            self.glyphs(&mut canvas, &number, at, 0, color);
+        }
         Pixels { data: canvas.data, width: wide }
     }
 
@@ -324,11 +387,16 @@ impl Canvas {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::DARK;
     use editor_text::{Document, Edit, EditKind, Recovery};
     use editor_view::Workspace;
 
     const WIDE: Columns = Columns { width: 1200, text: 60, left: 0.0 };
+
+    fn painter() -> Painter {
+        let theme = editor_settings::Theme::load("dark", None, None).theme;
+        let style = Style { font: "monospace".into(), size: 14.0, line_height: 1.4, tab: 4 };
+        Painter::new(FontSystem::new(), Arc::new((&theme).into()), style)
+    }
 
     fn clip(text: &str) -> Clip {
         let dir = tempfile::tempdir().unwrap();
@@ -341,7 +409,7 @@ mod tests {
 
     #[test]
     fn columns_match_the_text() {
-        let mut painter = Painter::new(&DARK);
+        let mut painter = painter();
         let line = painter.layout(clip("ab\tcd"), None);
         let x: Vec<_> = (0..=5).map(|at| line.cursor(at, WIDE, painter.column)).collect();
         let columns: Vec<_> = x.iter().map(|x| ((x - 60.0) / painter.column).round() as i32).collect();
@@ -355,7 +423,7 @@ mod tests {
 
     #[test]
     fn code_that_starts_with_arabic_stays_left_to_right() {
-        let mut painter = Painter::new(&DARK);
+        let mut painter = painter();
         let text = "سلام = x";
         let line = painter.layout(clip(text), None);
         let x = |at| line.cursor(at, WIDE, painter.column);
@@ -372,7 +440,7 @@ mod tests {
 
     #[test]
     fn unfinished_text_moves_the_cursor_but_not_positions() {
-        let mut painter = Painter::new(&DARK);
+        let mut painter = painter();
         let plain = painter.layout(clip("abcd"), None);
         let line = painter.layout(clip("abcd"), Some((2, "한")));
         let x = |line: &Line, at| line.cursor(at, WIDE, painter.column);
@@ -384,16 +452,20 @@ mod tests {
 
     #[test]
     fn rows_stay_inside_their_image() {
-        let mut painter = Painter::new(&DARK);
+        let mut painter = painter();
         for scale in [1.0, 1.25, 2.0] {
             painter.set_scale(scale);
             let text = format!("{}日本 नमस्ते 😀", "wide ".repeat(100));
             let line = painter.layout(clip(&text), None);
             for (width, left) in [(1200, 0.0), (300, 40.0), (61, 0.0), (1200, 5000.0)] {
-                let look =
-                    Look { selected: std::iter::once(0..text.len()).collect(), past_end: true, active: true };
+                let look = Look {
+                    selected: std::iter::once(0..text.len()).collect(),
+                    found: vec![(0..text.len(), false), (3..9, true)],
+                    past_end: true,
+                    active: true,
+                };
                 let columns = Columns { width, text: 60, left };
-                let row = painter.row(&line, 123_456, &look, columns);
+                let row = painter.row(&line, Some(123_456), &look, columns);
                 assert!(row.width <= width);
                 assert_eq!(row.data.len(), (row.width * painter.line * 3) as usize);
             }
